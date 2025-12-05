@@ -1,18 +1,33 @@
-import { useState } from "react";
-import { Link } from "wouter";
+import { useState, useMemo } from "react";
+import { Link, useLocation } from "wouter";
 import { problems } from "@/lib/mockData";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, ArrowRight, Code } from "lucide-react";
+import { Search, Filter, ArrowRight, Code, X } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function ProblemList() {
   const [search, setSearch] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState<string | null>(null);
+  const [, setLocation] = useLocation();
 
-  const filteredProblems = problems.filter(p => 
-    p.title.toLowerCase().includes(search.toLowerCase()) ||
-    p.description.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredProblems = useMemo(() => {
+    return problems.filter(p => {
+      const matchesSearch = search.trim() === "" || 
+        p.title.toLowerCase().includes(search.toLowerCase()) ||
+        p.description.toLowerCase().includes(search.toLowerCase());
+      
+      const matchesDifficulty = !difficultyFilter || p.difficulty === difficultyFilter;
+      
+      return matchesSearch && matchesDifficulty;
+    });
+  }, [search, difficultyFilter]);
+
+  const handlePickRandom = () => {
+    const randomIndex = Math.floor(Math.random() * problems.length);
+    const randomProblem = problems[randomIndex];
+    setLocation(`/problem/${randomProblem.id}`);
+  };
 
   const getDifficultyColor = (diff: string) => {
     switch (diff) {
@@ -53,18 +68,45 @@ export default function ProblemList() {
           <div className="relative w-full md:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input 
+              type="text"
+              data-testid="input-search"
               placeholder="Search problems..." 
-              className="pl-10 bg-secondary/50 border-border focus:border-primary/50 transition-all"
+              className="pl-10 pr-10 bg-secondary/50 border-border focus:border-primary/50 transition-all"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button 
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                data-testid="button-clear-search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <div className="flex gap-2">
-            <button className="px-4 py-2 rounded-lg bg-secondary/50 border border-border hover:bg-secondary hover:text-primary transition-colors text-sm font-medium flex items-center gap-2">
-              <Filter className="w-4 h-4" />
-              Filter
-            </button>
-            <button className="px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-bold shadow-[0_0_20px_rgba(255,215,0,0.3)]">
+          <div className="flex gap-2 flex-wrap justify-center">
+            <div className="flex gap-1">
+              {["Easy", "Medium", "Hard"].map((diff) => (
+                <button 
+                  key={diff}
+                  onClick={() => setDifficultyFilter(difficultyFilter === diff ? null : diff)}
+                  data-testid={`button-filter-${diff.toLowerCase()}`}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                    difficultyFilter === diff 
+                      ? getDifficultyColor(diff) + " border-current"
+                      : "bg-secondary/50 border-border hover:bg-secondary text-muted-foreground"
+                  }`}
+                >
+                  {diff}
+                </button>
+              ))}
+            </div>
+            <button 
+              onClick={handlePickRandom}
+              data-testid="button-pick-random"
+              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-bold shadow-[0_0_20px_rgba(255,215,0,0.3)]"
+            >
               Pick Random
             </button>
           </div>

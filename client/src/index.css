@@ -123,7 +123,12 @@
 
 @layer utilities {
   .text-gradient-gold {
-    @apply bg-gradient-to-r from-[#FFD700] via-[#FDB931] to-[#FFD700] bg-clip-text text-transparent bg-[length:200%_auto] animate-gradient;
+    background: linear-gradient(to right, #FFD700, #FDB931, #FFD700);
+    background-size: 200% auto;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradient 3s linear infinite;
   }
   
   .border-gold-glow {
@@ -139,8 +144,4 @@
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
-}
-
-.animate-gradient {
-  animation: gradient 3s linear infinite;
 }
