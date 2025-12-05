@@ -49,3 +49,10 @@ waitForPort = 5000
 
 [agent]
 mockupState = "FULLSTACK"
+
+[userenv]
+
+[userenv.shared]
+LEETCODE_API_URL = "https://alfa-leetcode-api.onrender.com"
+JUDGE0_API_URL = "https://judge0-ce.p.rapidapi.com/submissions"
+RAPIDAPI_HOST = "judge0-ce.p.rapidapi.com"
