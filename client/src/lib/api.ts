@@ -1,12 +1,68 @@
-import { Problem } from "./mockData";
+export interface Problem {
+  id: string;
+  title: string;
+  difficulty: "Easy" | "Medium" | "Hard";
+  description: string;
+  examples: {
+    input: string;
+    output: string;
+    explanation?: string;
+  }[];
+  constraints: string[];
+  topicTags?: string[];
+  acRate?: number;
+  frontendQuestionId?: string;
+  paidOnly?: boolean;
+  starterCode?: {
+    python?: string;
+    javascript?: string;
+    cpp?: string;
+    java?: string;
+  };
+  codeSnippets?: {
+    lang: string;
+    langSlug: string;
+    code: string;
+  }[];
+  exampleTestcases?: string;
+  hints?: string[];
+}
 
-// API base URL - proxied through Node.js server
+export interface Contest {
+  title: string;
+  titleSlug: string;
+  startTime: number;
+  duration: number;
+  originStartTime?: number;
+}
+
+export interface UserProfile {
+  username: string;
+  name: string;
+  avatar: string;
+  ranking: number;
+  reputation: number;
+  gitHub: string;
+  twitter: string;
+  linkedIN: string;
+  website: string[];
+}
+
+export interface ExecutionResult {
+  status: "success" | "error";
+  output: string;
+  runtime?: string;
+  memory?: string;
+  message?: string;
+  expected?: string;
+}
+
 const API_BASE = "/api";
 
 async function fetchWithRetry<T>(
   url: string,
   options?: RequestInit,
-  retries = 5,
+  retries = 3,
   delay = 1000
 ): Promise<Response> {
   for (let i = 0; i < retries; i++) {
@@ -19,7 +75,7 @@ async function fetchWithRetry<T>(
         await new Promise(r => setTimeout(r, delay));
         continue;
       }
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      return response;
     } catch (error) {
       if (i === retries - 1) throw error;
       await new Promise(r => setTimeout(r, delay));
@@ -28,39 +84,151 @@ async function fetchWithRetry<T>(
   throw new Error('Max retries exceeded');
 }
 
-export async function fetchProblems(): Promise<Problem[]> {
-  const response = await fetchWithRetry(`${API_BASE}/problems`);
-  if (!response.ok) throw new Error('Failed to fetch problems');
-  return await response.json();
+export async function fetchProblems(params?: {
+  limit?: number;
+  skip?: number;
+  difficulty?: string;
+  tags?: string;
+}): Promise<Problem[]> {
+  try {
+    let url = `${API_BASE}/problems`;
+    const queryParams = new URLSearchParams();
+    
+    if (params?.limit) queryParams.append('limit', params.limit.toString());
+    if (params?.skip) queryParams.append('skip', params.skip.toString());
+    if (params?.difficulty) queryParams.append('difficulty', params.difficulty);
+    if (params?.tags) queryParams.append('tags', params.tags);
+    
+    if (queryParams.toString()) {
+      url += `?${queryParams.toString()}`;
+    }
+    
+    const response = await fetchWithRetry(url);
+    if (!response.ok) {
+      console.error('Failed to fetch problems:', response.status);
+      return [];
+    }
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching problems:', error);
+    return [];
+  }
 }
 
 export async function fetchProblem(id: string): Promise<Problem | undefined> {
-  const response = await fetchWithRetry(`${API_BASE}/problems/${id}`);
-  if (!response.ok) {
-    if (response.status === 404) return undefined;
-    throw new Error('Failed to fetch problem');
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/problems/${id}`);
+    if (!response.ok) {
+      if (response.status === 404) return undefined;
+      throw new Error('Failed to fetch problem');
+    }
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching problem:', error);
+    return undefined;
   }
-  return await response.json();
+}
+
+export async function fetchDailyProblem(): Promise<any> {
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/daily`);
+    if (!response.ok) throw new Error('Failed to fetch daily problem');
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching daily problem:', error);
+    return null;
+  }
+}
+
+export async function fetchContests(): Promise<any> {
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/contests`);
+    if (!response.ok) throw new Error('Failed to fetch contests');
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching contests:', error);
+    return { contests: [] };
+  }
+}
+
+export async function fetchUserProfile(username: string): Promise<UserProfile | null> {
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/user/${username}`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching user profile:', error);
+    return null;
+  }
+}
+
+export async function fetchUserContest(username: string): Promise<any> {
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/user/${username}/contest`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching user contest:', error);
+    return null;
+  }
+}
+
+export async function fetchUserSolved(username: string): Promise<any> {
+  try {
+    const response = await fetchWithRetry(`${API_BASE}/user/${username}/solved`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching user solved:', error);
+    return null;
+  }
+}
+
+export async function runCode(
+  language: string,
+  code: string,
+  stdin?: string
+): Promise<ExecutionResult> {
+  try {
+    const response = await fetch(`${API_BASE}/run`, {
+      method: "POST",
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ language, code, stdin })
+    });
+    
+    return await response.json();
+  } catch (error) {
+    console.error('Error running code:', error);
+    return {
+      status: "error",
+      output: `Execution failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+    };
+  }
 }
 
 export async function submitSolution(
-  problemId: string, 
-  language: string, 
-  code: string
-): Promise<{ status: "success" | "error"; output: string }> {
+  problemId: string,
+  language: string,
+  code: string,
+  stdin?: string,
+  expectedOutput?: string
+): Promise<ExecutionResult> {
   try {
     const response = await fetch(`${API_BASE}/execute`, {
       method: "POST",
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ problemId, language, code })
+      body: JSON.stringify({ 
+        problemId, 
+        language, 
+        code,
+        stdin,
+        expectedOutput
+      })
     });
-    
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || 'Execution failed');
-    }
     
     return await response.json();
   } catch (error) {

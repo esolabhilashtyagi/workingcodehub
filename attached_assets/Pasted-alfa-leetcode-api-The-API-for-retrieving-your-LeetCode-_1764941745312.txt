@@ -1,0 +1,58 @@
+alfa-leetcode-api
+The API for retrieving your LeetCode profile & Problems statistics
+
+ 
+
+   
+
+About ✨
+At First, I struggled to find proper documentation for the leetcode.com/graphql. After scouring various articles about the LeetCode public API, I still couldn't find the comprehensive documentation I was looking for. Fueled by the desire to fill this gap I created alfa-leetcode-api.
+
+alfa-leetcode-api is a custom solution born out of the need for a well-documented and detailed LeetCode API. This project is designed to provide developers with endpoints that offer insights into a user's profile, badges, solved questions, contest details, contest history, submissions, and also daily questions, selected problem, list of problems.
+
+API URL 🌐
+https://alfa-leetcode-api.onrender.com/
+Run with docker 🐳
+docker run -p 3000:3000 alfaarghya/alfa-leetcode-api:2.0.2
+Endpoints 🚀
+👤User Details
+Details	Endpoint	Description	Demo
+Profile	/:username	Get details about a user's profile.	click here
+Full Profile	/:username/profile	Get full profile details in one call	TODO
+Badges	/:username/badges	Get the badges earned by the user.	click here
+Solved	/:username/solved	Get the total number of questions solved by the user.	click here
+Contest	/:username/contest	Get details about the user's contest participation.	click here
+Contest History	/:username/contest/history	Get all contest history.	click here
+Submission	/:username/submission	Get the last 20 submissions of the user.	click here
+Limited Submission	/:username/submission?limit=number	Get a specified number of the user's last submissions.	click here
+Accepted Submission	/:username/acSubmission	Get the last 20 accepted submission of the user.	click here
+Limited Accepted Submission	/:username/acSubmission?limit=7	Get a specified number of the user's last accepted submission.	click here
+Calendar	/:username/calendar	Get the user's submission calendar.	click here
+Calendar with year	/:username/calendar?year=2025	Get the user's submission calendar with year query	TODO
+Skill Stats	/:username/skill	Get the user's skill stats.	TODO
+Lang Stats	/:username/language	get the language stats of a user	TODO
+Question Progress	/:username/progress	get your question progress	TODO
+❓Questions Details
+Details	Endpoint	Description	Demo
+Daily Problem	/daily	Get the daily question.	click here
+Daily Problem Raw	/daily/raw	Get the daily question in raw.	TODO
+Selected Problem	/select?titleSlug=selected-question	Get details about a selected-question.	click here
+Raw Selected Problem	/select/raw?titleSlug=selected-question	Get raw selected question	TODO
+Problems	/problems	Get a list of 20 problems.	click here
+Limited Problems	/problems?limit=number	Get a list of a specified number of problems.	click here
+Filter Problems	/problems?tags=tag1+tag2	Get a list of problems based on selected tags.	click here
+Skip Problems	/problems?skip=number	Get a list of 20 problems, skipping a specified number of problems.	click here
+Difficulty	/problems?difficulty=EASY	Get a list of difficulty based problems, use MEDIUM to get medium level, HARD to get Hard level .	click here
+Filter & Limited Problems	/problems?tags=tag1+tag2+tag3&limit=number	Get a list of a specified number of problems based on selected tags.	click here
+Skip & Limited Problems	/problems?limit=number&skip=number	Get a list of a specified number of problems skipping a specified number of problems.	click here
+Skip & Filter & Limited Problems	/problems?tags=tag1+tag2+tag3&limit=number&skip=number	Get a list of a specified number of problems based on selected tags skipping a specified number of problems.	click here
+Official Solution	/officialSolution?titleSlug=selected-question	Get Get the official solution(leetcode) for a question	TODO
+🏆 Contests
+Details	Endpoint	Description	Demo
+All Contests	/contests	Get all the contests	TODO
+Upcoming Contests	/contests/upcoming	Get the upcoming contests.	TODO
+🗪 Discussion
+Details	Endpoint	Description
+Trending Discussion	/trendingDiscuss?first=20	get top 20 trending discussions
+Discussion Topic	/discussTopic/:topicId	get discussion topic
+Discussion Comment	/discussComments/:topicId	get discussion comments
