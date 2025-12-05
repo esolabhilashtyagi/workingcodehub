@@ -1,20 +1,20 @@
 import { useState, useEffect } from "react";
 import { useParams } from "wouter";
-import { problems } from "@/lib/mockData";
+import { fetchProblem, submitSolution } from "@/lib/api";
+import { Problem } from "@/lib/mockData";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import Editor from "@monaco-editor/react";
 import { Play, CheckCircle2, AlertCircle, Terminal, ChevronLeft } from "lucide-react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 type Language = "python" | "javascript" | "cpp";
 
 export default function ProblemSolve() {
   const { id } = useParams();
-  const problem = problems.find(p => p.id === id);
+  const [problem, setProblem] = useState<Problem | undefined>();
   const [language, setLanguage] = useState<Language>("python");
   const [code, setCode] = useState("");
   const [isRunning, setIsRunning] = useState(false);
@@ -22,28 +22,31 @@ export default function ProblemSolve() {
   const [output, setOutput] = useState<string>("");
 
   useEffect(() => {
-    if (problem) {
-      setCode(problem.starterCode[language]);
+    if (id) {
+      fetchProblem(id).then(p => {
+        setProblem(p);
+        if (p) setCode(p.starterCode[language]);
+      });
     }
-  }, [problem, language]);
+  }, [id, language]);
 
-  if (!problem) return <div className="p-10 text-center">Problem not found</div>;
+  if (!problem) return <div className="p-10 text-center">Loading problem...</div>;
 
-  const handleRun = () => {
+  const handleRun = async () => {
     setIsRunning(true);
     setResult("idle");
     setOutput("Running tests...");
     
-    // Mock execution delay
-    setTimeout(() => {
+    try {
+      const response = await submitSolution(problem.id, language, code);
+      setResult(response.status);
+      setOutput(response.output);
+    } catch (error) {
+      setResult("error");
+      setOutput("Execution failed. Please try again.");
+    } finally {
       setIsRunning(false);
-      const isSuccess = Math.random() > 0.3; // 70% success rate for demo
-      setResult(isSuccess ? "success" : "error");
-      setOutput(isSuccess 
-        ? `Accepted\nRuntime: 45ms\nMemory: 16.2MB\n\nAll ${problem.examples.length} test cases passed.`
-        : `Wrong Answer\n\nInput: ${problem.examples[0].input}\nOutput: undefined\nExpected: ${problem.examples[0].output}`
-      );
-    }, 1500);
+    }
   };
 
   return (
