@@ -2,8 +2,49 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { spawn } from "child_process";
+import path from "path";
 
 const app = express();
+
+function startPythonBackend() {
+  const backendPath = path.join(process.cwd(), "backend");
+  const pythonProcess = spawn("python3", ["app.py"], {
+    cwd: backendPath,
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env }
+  });
+
+  pythonProcess.stdout.on("data", (data) => {
+    const lines = data.toString().split("\n").filter((l: string) => l.trim());
+    lines.forEach((line: string) => {
+      if (!line.includes("GET /api") && !line.includes("POST /api")) {
+        console.log(`[python] ${line}`);
+      }
+    });
+  });
+
+  pythonProcess.stderr.on("data", (data) => {
+    const lines = data.toString().split("\n").filter((l: string) => l.trim());
+    lines.forEach((line: string) => {
+      if (!line.includes("WARNING") && !line.includes("Debugger")) {
+        console.log(`[python] ${line}`);
+      }
+    });
+  });
+
+  pythonProcess.on("close", (code) => {
+    console.log(`[python] Backend exited with code ${code}`);
+    setTimeout(() => {
+      console.log("[python] Restarting backend...");
+      startPythonBackend();
+    }, 2000);
+  });
+
+  return pythonProcess;
+}
+
+startPythonBackend();
 const httpServer = createServer(app);
 
 declare module "http" {

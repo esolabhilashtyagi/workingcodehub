@@ -13,19 +13,28 @@ app = Flask(__name__)
 CORS(app)
 
 # MongoDB Configuration
-MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
+MONGODB_URI = os.getenv('MONGODB_URI', '')
 DATABASE_NAME = os.getenv('DATABASE_NAME', 'codeduel')
 
-try:
-    client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
-    db = client[DATABASE_NAME]
-    # Test connection
-    client.server_info()
-    print(f"✓ Connected to MongoDB: {DATABASE_NAME}")
-except Exception as e:
-    print(f"⚠ MongoDB connection failed: {e}")
-    print("Using in-memory storage for now")
-    db = None
+db = None
+if MONGODB_URI:
+    try:
+        client = MongoClient(
+            MONGODB_URI, 
+            serverSelectionTimeoutMS=5000,
+            tls=True,
+            tlsAllowInvalidCertificates=True
+        )
+        db = client[DATABASE_NAME]
+        # Test connection
+        client.server_info()
+        print(f"✓ Connected to MongoDB: {DATABASE_NAME}")
+    except Exception as e:
+        print(f"⚠ MongoDB connection failed: {e}")
+        print("Using in-memory storage for now")
+        db = None
+else:
+    print("ℹ No MongoDB URI configured, using in-memory storage")
 
 # Judge0 Configuration
 JUDGE0_API_URL = os.getenv('JUDGE0_API_URL', 'https://judge0-ce.p.rapidapi.com')
@@ -86,6 +95,226 @@ SAMPLE_PROBLEMS = [
         "testCases": [
             {"input": "[1,2,3,4,5]", "output": "[5,4,3,2,1]"},
             {"input": "[1,2]", "output": "[2,1]"}
+        ]
+    },
+    {
+        "id": "valid-parentheses",
+        "title": "Valid Parentheses",
+        "difficulty": "Easy",
+        "description": "Given a string s containing just the characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid.\n\nAn input string is valid if:\n1. Open brackets must be closed by the same type of brackets.\n2. Open brackets must be closed in the correct order.\n3. Every close bracket has a corresponding open bracket of the same type.",
+        "examples": [
+            {"input": "s = \"()\"", "output": "true"},
+            {"input": "s = \"()[]{}\"", "output": "true"},
+            {"input": "s = \"(]\"", "output": "false"}
+        ],
+        "constraints": [
+            "1 <= s.length <= 104",
+            "s consists of parentheses only '()[]{}'"
+        ],
+        "testCases": [
+            {"input": "()", "output": "true"},
+            {"input": "()[]{}", "output": "true"},
+            {"input": "(]", "output": "false"}
+        ]
+    },
+    {
+        "id": "container-with-most-water",
+        "title": "Container With Most Water",
+        "difficulty": "Medium",
+        "description": "You are given an integer array height of length n. There are n vertical lines drawn such that the two endpoints of the ith line are (i, 0) and (i, height[i]).\n\nFind two lines that together with the x-axis form a container, such that the container contains the most water.\n\nReturn the maximum amount of water a container can store.\n\nNotice that you may not slant the container.",
+        "examples": [
+            {
+                "input": "height = [1,8,6,2,5,4,8,3,7]",
+                "output": "49",
+                "explanation": "The vertical lines are represented by array [1,8,6,2,5,4,8,3,7]. The max area is 49."
+            }
+        ],
+        "constraints": [
+            "n == height.length",
+            "2 <= n <= 105",
+            "0 <= height[i] <= 104"
+        ],
+        "testCases": [
+            {"input": "[1,8,6,2,5,4,8,3,7]", "output": "49"},
+            {"input": "[1,1]", "output": "1"}
+        ]
+    },
+    {
+        "id": "longest-substring-without-repeating",
+        "title": "Longest Substring Without Repeating Characters",
+        "difficulty": "Medium",
+        "description": "Given a string s, find the length of the longest substring without repeating characters.",
+        "examples": [
+            {
+                "input": "s = \"abcabcbb\"",
+                "output": "3",
+                "explanation": "The answer is 'abc', with the length of 3."
+            },
+            {"input": "s = \"bbbbb\"", "output": "1"},
+            {"input": "s = \"pwwkew\"", "output": "3"}
+        ],
+        "constraints": [
+            "0 <= s.length <= 5 * 104",
+            "s consists of English letters, digits, symbols and spaces."
+        ],
+        "testCases": [
+            {"input": "abcabcbb", "output": "3"},
+            {"input": "bbbbb", "output": "1"},
+            {"input": "pwwkew", "output": "3"}
+        ]
+    },
+    {
+        "id": "3sum",
+        "title": "3Sum",
+        "difficulty": "Medium",
+        "description": "Given an integer array nums, return all the triplets [nums[i], nums[j], nums[k]] such that i != j, i != k, and j != k, and nums[i] + nums[j] + nums[k] == 0.\n\nNotice that the solution set must not contain duplicate triplets.",
+        "examples": [
+            {
+                "input": "nums = [-1,0,1,2,-1,-4]",
+                "output": "[[-1,-1,2],[-1,0,1]]",
+                "explanation": "The distinct triplets are [-1,0,1] and [-1,-1,2]."
+            }
+        ],
+        "constraints": [
+            "3 <= nums.length <= 3000",
+            "-105 <= nums[i] <= 105"
+        ],
+        "testCases": [
+            {"input": "[-1,0,1,2,-1,-4]", "output": "[[-1,-1,2],[-1,0,1]]"},
+            {"input": "[0,1,1]", "output": "[]"}
+        ]
+    },
+    {
+        "id": "binary-tree-level-order",
+        "title": "Binary Tree Level Order Traversal",
+        "difficulty": "Medium",
+        "description": "Given the root of a binary tree, return the level order traversal of its nodes' values. (i.e., from left to right, level by level).",
+        "examples": [
+            {
+                "input": "root = [3,9,20,null,null,15,7]",
+                "output": "[[3],[9,20],[15,7]]"
+            }
+        ],
+        "constraints": [
+            "The number of nodes in the tree is in the range [0, 2000].",
+            "-1000 <= Node.val <= 1000"
+        ],
+        "testCases": [
+            {"input": "[3,9,20,null,null,15,7]", "output": "[[3],[9,20],[15,7]]"},
+            {"input": "[1]", "output": "[[1]]"}
+        ]
+    },
+    {
+        "id": "merge-intervals",
+        "title": "Merge Intervals",
+        "difficulty": "Medium",
+        "description": "Given an array of intervals where intervals[i] = [starti, endi], merge all overlapping intervals, and return an array of the non-overlapping intervals that cover all the intervals in the input.",
+        "examples": [
+            {
+                "input": "intervals = [[1,3],[2,6],[8,10],[15,18]]",
+                "output": "[[1,6],[8,10],[15,18]]",
+                "explanation": "Since intervals [1,3] and [2,6] overlap, merge them into [1,6]."
+            }
+        ],
+        "constraints": [
+            "1 <= intervals.length <= 104",
+            "intervals[i].length == 2",
+            "0 <= starti <= endi <= 104"
+        ],
+        "testCases": [
+            {"input": "[[1,3],[2,6],[8,10],[15,18]]", "output": "[[1,6],[8,10],[15,18]]"},
+            {"input": "[[1,4],[4,5]]", "output": "[[1,5]]"}
+        ]
+    },
+    {
+        "id": "median-of-two-sorted-arrays",
+        "title": "Median of Two Sorted Arrays",
+        "difficulty": "Hard",
+        "description": "Given two sorted arrays nums1 and nums2 of size m and n respectively, return the median of the two sorted arrays.\n\nThe overall run time complexity should be O(log (m+n)).",
+        "examples": [
+            {
+                "input": "nums1 = [1,3], nums2 = [2]",
+                "output": "2.00000",
+                "explanation": "merged array = [1,2,3] and median is 2."
+            },
+            {
+                "input": "nums1 = [1,2], nums2 = [3,4]",
+                "output": "2.50000",
+                "explanation": "merged array = [1,2,3,4] and median is (2 + 3) / 2 = 2.5."
+            }
+        ],
+        "constraints": [
+            "nums1.length == m",
+            "nums2.length == n",
+            "0 <= m <= 1000",
+            "0 <= n <= 1000"
+        ],
+        "testCases": [
+            {"input": "[1,3]\n[2]", "output": "2.00000"},
+            {"input": "[1,2]\n[3,4]", "output": "2.50000"}
+        ]
+    },
+    {
+        "id": "regular-expression-matching",
+        "title": "Regular Expression Matching",
+        "difficulty": "Hard",
+        "description": "Given an input string s and a pattern p, implement regular expression matching with support for '.' and '*' where:\n\n'.' Matches any single character.\n'*' Matches zero or more of the preceding element.\n\nThe matching should cover the entire input string (not partial).",
+        "examples": [
+            {"input": "s = \"aa\", p = \"a\"", "output": "false"},
+            {"input": "s = \"aa\", p = \"a*\"", "output": "true"},
+            {"input": "s = \"ab\", p = \".*\"", "output": "true"}
+        ],
+        "constraints": [
+            "1 <= s.length <= 20",
+            "1 <= p.length <= 20",
+            "s contains only lowercase English letters.",
+            "p contains only lowercase English letters, '.', and '*'."
+        ],
+        "testCases": [
+            {"input": "aa\na", "output": "false"},
+            {"input": "aa\na*", "output": "true"},
+            {"input": "ab\n.*", "output": "true"}
+        ]
+    },
+    {
+        "id": "trapping-rain-water",
+        "title": "Trapping Rain Water",
+        "difficulty": "Hard",
+        "description": "Given n non-negative integers representing an elevation map where the width of each bar is 1, compute how much water it can trap after raining.",
+        "examples": [
+            {
+                "input": "height = [0,1,0,2,1,0,1,3,2,1,2,1]",
+                "output": "6",
+                "explanation": "The elevation map (black section) is represented by array [0,1,0,2,1,0,1,3,2,1,2,1]. 6 units of rain water (blue section) are being trapped."
+            }
+        ],
+        "constraints": [
+            "n == height.length",
+            "1 <= n <= 2 * 104",
+            "0 <= height[i] <= 105"
+        ],
+        "testCases": [
+            {"input": "[0,1,0,2,1,0,1,3,2,1,2,1]", "output": "6"},
+            {"input": "[4,2,0,3,2,5]", "output": "9"}
+        ]
+    },
+    {
+        "id": "palindrome-number",
+        "title": "Palindrome Number",
+        "difficulty": "Easy",
+        "description": "Given an integer x, return true if x is a palindrome, and false otherwise.\n\nAn integer is a palindrome when it reads the same backward as forward.\n\nFor example, 121 is a palindrome while 123 is not.",
+        "examples": [
+            {"input": "x = 121", "output": "true"},
+            {"input": "x = -121", "output": "false"},
+            {"input": "x = 10", "output": "false"}
+        ],
+        "constraints": [
+            "-231 <= x <= 231 - 1"
+        ],
+        "testCases": [
+            {"input": "121", "output": "true"},
+            {"input": "-121", "output": "false"},
+            {"input": "10", "output": "false"}
         ]
     }
 ]
@@ -270,5 +499,6 @@ def mock_execution(test_cases):
         })
 
 if __name__ == '__main__':
-    port = int(os.getenv('PORT', 8000))
-    app.run(host='0.0.0.0', port=port, debug=True)
+    port = int(os.getenv('BACKEND_PORT', 8000))
+    print(f"🚀 Starting CodeDuel API server on port {port}...")
+    app.run(host='0.0.0.0', port=port, debug=True, threaded=True)

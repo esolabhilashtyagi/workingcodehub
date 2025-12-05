@@ -1,15 +1,30 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { problems } from "@/lib/mockData";
+import { Problem } from "@/lib/mockData";
+import { fetchProblems } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, ArrowRight, Code, X } from "lucide-react";
+import { Search, Filter, ArrowRight, Code, X, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function ProblemList() {
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<string | null>(null);
   const [, setLocation] = useLocation();
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchProblems()
+      .then(data => {
+        setProblems(data);
+        setLoading(false);
+      })
+      .catch(err => {
+        console.error('Failed to fetch problems:', err);
+        setLoading(false);
+      });
+  }, []);
 
   const filteredProblems = useMemo(() => {
     return problems.filter(p => {
@@ -21,9 +36,10 @@ export default function ProblemList() {
       
       return matchesSearch && matchesDifficulty;
     });
-  }, [search, difficultyFilter]);
+  }, [search, difficultyFilter, problems]);
 
   const handlePickRandom = () => {
+    if (problems.length === 0) return;
     const randomIndex = Math.floor(Math.random() * problems.length);
     const randomProblem = problems[randomIndex];
     setLocation(`/problem/${randomProblem.id}`);
@@ -113,8 +129,25 @@ export default function ProblemList() {
         </div>
 
         {/* Problem Grid */}
+        {loading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            <span className="ml-3 text-muted-foreground">Loading problems...</span>
+          </div>
+        ) : filteredProblems.length === 0 ? (
+          <div className="text-center py-20">
+            <p className="text-muted-foreground text-lg">No problems found matching your criteria</p>
+            <button 
+              onClick={() => { setSearch(""); setDifficultyFilter(null); }}
+              className="mt-4 text-primary hover:underline"
+              data-testid="button-clear-filters"
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : null}
         <div className="grid gap-4">
-          {filteredProblems.map((problem, index) => (
+          {!loading && filteredProblems.map((problem, index) => (
             <motion.div
               key={problem.id}
               initial={{ opacity: 0, x: -20 }}
