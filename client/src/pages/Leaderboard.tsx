@@ -1,5 +1,4 @@
-import { useState, useEffect } from "react";
-import { Navbar } from "@/components/Navbar";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Trophy, Medal, Crown, Flame, Search, Loader2, ExternalLink, User } from "lucide-react";
@@ -76,7 +75,6 @@ export default function Leaderboard() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <Navbar />
       <div className="max-w-4xl mx-auto p-6 md:p-12 space-y-8">
         
         <div className="text-center space-y-4 mb-12">

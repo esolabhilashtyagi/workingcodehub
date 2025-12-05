@@ -4,7 +4,6 @@ from dotenv import load_dotenv
 import os
 import requests
 import time
-import base64
 
 load_dotenv()
 
@@ -13,25 +12,23 @@ CORS(app)
 
 # API Configuration
 LEETCODE_API_URL = os.getenv('LEETCODE_API_URL', 'https://alfa-leetcode-api.onrender.com')
-JUDGE0_API_URL = os.getenv('JUDGE0_API_URL', 'https://judge0-ce.p.rapidapi.com/submissions')
-RAPIDAPI_KEY = os.getenv('RAPIDAPI_KEY', '')
-RAPIDAPI_HOST = os.getenv('RAPIDAPI_HOST', 'judge0-ce.p.rapidapi.com')
+PISTON_API_URL = 'https://emkc.org/api/v2/piston'
 
 print(f"✓ LeetCode API URL: {LEETCODE_API_URL}")
-print(f"✓ Judge0 API configured: {'Yes' if RAPIDAPI_KEY else 'No'}")
+print(f"✓ Piston Code Execution API: {PISTON_API_URL}")
 
-# Language ID mappings for Judge0
-LANGUAGE_IDS = {
-    'python': 71,
-    'python3': 71,
-    'javascript': 63,
-    'cpp': 54,
-    'c++': 54,
-    'java': 62,
-    'c': 50,
-    'go': 60,
-    'rust': 73,
-    'typescript': 74
+# Language mappings for Piston API
+PISTON_LANGUAGES = {
+    'python': {'language': 'python', 'version': '3.10.0'},
+    'python3': {'language': 'python', 'version': '3.10.0'},
+    'javascript': {'language': 'javascript', 'version': '18.15.0'},
+    'cpp': {'language': 'c++', 'version': '10.2.0'},
+    'c++': {'language': 'c++', 'version': '10.2.0'},
+    'java': {'language': 'java', 'version': '15.0.2'},
+    'c': {'language': 'c', 'version': '10.2.0'},
+    'go': {'language': 'go', 'version': '1.16.2'},
+    'rust': {'language': 'rust', 'version': '1.68.2'},
+    'typescript': {'language': 'typescript', 'version': '5.0.3'}
 }
 
 # Cache for LeetCode data
@@ -239,9 +236,36 @@ def get_user_solved(username):
         print(f"Error fetching solved data for {username}: {e}")
         return jsonify({'error': str(e)}), 500
 
+def execute_with_piston(language, code, stdin=''):
+    """Execute code using Piston API (free, no subscription required)"""
+    lang_config = PISTON_LANGUAGES.get(language.lower())
+    if not lang_config:
+        return None, f'Unsupported language: {language}'
+    
+    payload = {
+        'language': lang_config['language'],
+        'version': lang_config['version'],
+        'files': [{'content': code}],
+        'stdin': stdin
+    }
+    
+    try:
+        response = requests.post(
+            f'{PISTON_API_URL}/execute',
+            json=payload,
+            timeout=30
+        )
+        
+        if response.status_code != 200:
+            return None, f'Execution failed: {response.text}'
+        
+        return response.json(), None
+    except Exception as e:
+        return None, str(e)
+
 @app.route('/api/execute', methods=['POST'])
 def execute_code():
-    """Execute code using Judge0 API"""
+    """Execute code using Piston API"""
     try:
         data = request.json
         language = data.get('language', 'python')
@@ -252,102 +276,55 @@ def execute_code():
         if not code:
             return jsonify({'error': 'No code provided'}), 400
         
-        if not RAPIDAPI_KEY:
+        result, error = execute_with_piston(language, code, stdin)
+        
+        if error:
             return jsonify({
                 'status': 'error',
-                'output': 'Judge0 API not configured. Please add RAPIDAPI_KEY.'
+                'output': error
             }), 500
         
-        # Get language ID
-        language_id = LANGUAGE_IDS.get(language.lower())
-        if not language_id:
-            return jsonify({'error': f'Unsupported language: {language}'}), 400
+        run_result = result.get('run', {})
+        compile_result = result.get('compile', {})
         
-        # Prepare submission
-        headers = {
-            'content-type': 'application/json',
-            'X-RapidAPI-Key': RAPIDAPI_KEY,
-            'X-RapidAPI-Host': RAPIDAPI_HOST
-        }
+        stdout = run_result.get('stdout', '')
+        stderr = run_result.get('stderr', '')
+        compile_stderr = compile_result.get('stderr', '') if compile_result else ''
+        exit_code = run_result.get('code', 0)
         
-        submission_data = {
-            'language_id': language_id,
-            'source_code': base64.b64encode(code.encode()).decode(),
-            'stdin': base64.b64encode(stdin.encode()).decode() if stdin else '',
-        }
-        
-        if expected_output:
-            submission_data['expected_output'] = base64.b64encode(expected_output.encode()).decode()
-        
-        # Submit to Judge0
-        response = requests.post(
-            JUDGE0_API_URL,
-            json=submission_data,
-            headers=headers,
-            params={'base64_encoded': 'true', 'wait': 'true'}
-        )
-        
-        if response.status_code not in [200, 201]:
-            print(f"Judge0 error: {response.status_code} - {response.text}")
+        if compile_stderr:
             return jsonify({
                 'status': 'error',
-                'output': f'Execution failed: {response.text}'
-            }), 500
-        
-        result = response.json()
-        
-        # Parse result
-        status_id = result.get('status', {}).get('id', 0)
-        status_desc = result.get('status', {}).get('description', 'Unknown')
-        
-        stdout = ''
-        stderr = ''
-        compile_output = ''
-        
-        if result.get('stdout'):
-            stdout = base64.b64decode(result['stdout']).decode('utf-8', errors='ignore')
-        if result.get('stderr'):
-            stderr = base64.b64decode(result['stderr']).decode('utf-8', errors='ignore')
-        if result.get('compile_output'):
-            compile_output = base64.b64decode(result['compile_output']).decode('utf-8', errors='ignore')
-        
-        runtime = result.get('time', 'N/A')
-        memory = result.get('memory', 'N/A')
-        
-        # Status codes: 3 = Accepted, 4 = Wrong Answer, 5 = Time Limit, 6 = Compilation Error, etc.
-        if status_id == 3:
-            return jsonify({
-                'status': 'success',
-                'output': stdout,
-                'runtime': f'{runtime}s' if runtime != 'N/A' else 'N/A',
-                'memory': f'{memory} KB' if memory != 'N/A' else 'N/A',
-                'message': 'Accepted'
-            })
-        elif status_id == 6:
-            return jsonify({
-                'status': 'error',
-                'output': compile_output or 'Compilation Error',
+                'output': compile_stderr,
                 'message': 'Compilation Error'
             })
-        elif status_id == 5:
+        
+        if exit_code != 0 or stderr:
             return jsonify({
                 'status': 'error',
-                'output': 'Time Limit Exceeded',
-                'message': 'Time Limit Exceeded'
+                'output': stderr or stdout or 'Runtime Error',
+                'message': 'Runtime Error'
             })
-        elif status_id == 4:
-            return jsonify({
-                'status': 'error',
-                'output': stdout,
-                'expected': expected_output,
-                'message': 'Wrong Answer'
-            })
-        else:
-            return jsonify({
-                'status': 'error',
-                'output': stderr or stdout or compile_output or status_desc,
-                'message': status_desc
-            })
+        
+        if expected_output:
+            if stdout.strip() == expected_output.strip():
+                return jsonify({
+                    'status': 'success',
+                    'output': stdout,
+                    'message': 'Accepted'
+                })
+            else:
+                return jsonify({
+                    'status': 'error',
+                    'output': f'Output: {stdout}\nExpected: {expected_output}',
+                    'message': 'Wrong Answer'
+                })
+        
+        return jsonify({
+            'status': 'success',
+            'output': stdout,
+            'message': 'Executed successfully'
+        })
             
     except Exception as e:
         print(f"Execution error: {e}")
@@ -358,7 +335,7 @@ def execute_code():
 
 @app.route('/api/run', methods=['POST'])
 def run_code():
-    """Run code with custom input using Judge0 API"""
+    """Run code with custom input using Piston API"""
     try:
         data = request.json
         language = data.get('language', 'python')
@@ -368,76 +345,41 @@ def run_code():
         if not code:
             return jsonify({'error': 'No code provided'}), 400
         
-        if not RAPIDAPI_KEY:
+        result, error = execute_with_piston(language, code, stdin)
+        
+        if error:
             return jsonify({
                 'status': 'error',
-                'output': 'Judge0 API not configured'
+                'output': error
             }), 500
         
-        # Get language ID
-        language_id = LANGUAGE_IDS.get(language.lower())
-        if not language_id:
-            return jsonify({'error': f'Unsupported language: {language}'}), 400
+        run_result = result.get('run', {})
+        compile_result = result.get('compile', {})
         
-        headers = {
-            'content-type': 'application/json',
-            'X-RapidAPI-Key': RAPIDAPI_KEY,
-            'X-RapidAPI-Host': RAPIDAPI_HOST
-        }
+        stdout = run_result.get('stdout', '')
+        stderr = run_result.get('stderr', '')
+        compile_stderr = compile_result.get('stderr', '') if compile_result else ''
+        exit_code = run_result.get('code', 0)
         
-        submission_data = {
-            'language_id': language_id,
-            'source_code': base64.b64encode(code.encode()).decode(),
-            'stdin': base64.b64encode(stdin.encode()).decode() if stdin else '',
-        }
-        
-        response = requests.post(
-            JUDGE0_API_URL,
-            json=submission_data,
-            headers=headers,
-            params={'base64_encoded': 'true', 'wait': 'true'}
-        )
-        
-        if response.status_code not in [200, 201]:
+        if compile_stderr:
             return jsonify({
                 'status': 'error',
-                'output': f'Execution failed: {response.text}'
-            }), 500
-        
-        result = response.json()
-        
-        stdout = ''
-        stderr = ''
-        compile_output = ''
-        
-        if result.get('stdout'):
-            stdout = base64.b64decode(result['stdout']).decode('utf-8', errors='ignore')
-        if result.get('stderr'):
-            stderr = base64.b64decode(result['stderr']).decode('utf-8', errors='ignore')
-        if result.get('compile_output'):
-            compile_output = base64.b64decode(result['compile_output']).decode('utf-8', errors='ignore')
-        
-        status_id = result.get('status', {}).get('id', 0)
-        runtime = result.get('time', 'N/A')
-        memory = result.get('memory', 'N/A')
-        
-        if status_id == 3:
-            return jsonify({
-                'status': 'success',
-                'output': stdout,
-                'runtime': f'{runtime}s',
-                'memory': f'{memory} KB'
+                'output': compile_stderr,
+                'message': 'Compilation Error'
             })
-        elif status_id == 6:
+        
+        if exit_code != 0 or stderr:
             return jsonify({
                 'status': 'error',
-                'output': compile_output or 'Compilation Error'
+                'output': stderr or stdout or 'Runtime Error',
+                'message': 'Runtime Error'
             })
-        else:
-            return jsonify({
-                'status': 'error',
-                'output': stderr or stdout or compile_output or result.get('status', {}).get('description', 'Error')
-            })
+        
+        return jsonify({
+            'status': 'success',
+            'output': stdout,
+            'message': 'Executed successfully'
+        })
             
     except Exception as e:
         print(f"Run error: {e}")

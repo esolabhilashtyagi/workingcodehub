@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
-import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Clock, Trophy, ArrowRight, Users, Loader2, ExternalLink } from "lucide-react";
+import { Calendar, Clock, Trophy, Loader2, ExternalLink } from "lucide-react";
 import { motion } from "framer-motion";
 import { fetchContests } from "@/lib/api";
 
@@ -81,7 +80,6 @@ export default function Contest() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <Navbar />
       <div className="max-w-5xl mx-auto p-6 md:p-12 space-y-12">
         
         <div className="text-center space-y-4">
