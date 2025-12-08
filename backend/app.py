@@ -43,7 +43,7 @@ def health():
     return jsonify({
         'status': 'healthy',
         'leetcode_api': LEETCODE_API_URL,
-        'judge0': 'configured' if RAPIDAPI_KEY else 'not configured'
+        'code_execution': 'piston'
     })
 
 @app.route('/api/problems', methods=['GET'])

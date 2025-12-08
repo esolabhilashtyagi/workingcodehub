@@ -57,9 +57,9 @@ export interface ExecutionResult {
   expected?: string;
 }
 
-const API_BASE = "/api";
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
-async function fetchWithRetry<T>(
+async function fetchWithRetry(
   url: string,
   options?: RequestInit,
   retries = 3,
@@ -91,7 +91,7 @@ export async function fetchProblems(params?: {
   tags?: string;
 }): Promise<Problem[]> {
   try {
-    let url = `${API_BASE}/problems`;
+    let url = `${API_BASE}/api/problems`;
     const queryParams = new URLSearchParams();
     
     if (params?.limit) queryParams.append('limit', params.limit.toString());
@@ -117,7 +117,7 @@ export async function fetchProblems(params?: {
 
 export async function fetchProblem(id: string): Promise<Problem | undefined> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/problems/${id}`);
+    const response = await fetchWithRetry(`${API_BASE}/api/problems/${id}`);
     if (!response.ok) {
       if (response.status === 404) return undefined;
       throw new Error('Failed to fetch problem');
@@ -131,7 +131,7 @@ export async function fetchProblem(id: string): Promise<Problem | undefined> {
 
 export async function fetchDailyProblem(): Promise<any> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/daily`);
+    const response = await fetchWithRetry(`${API_BASE}/api/daily`);
     if (!response.ok) throw new Error('Failed to fetch daily problem');
     return await response.json();
   } catch (error) {
@@ -142,7 +142,7 @@ export async function fetchDailyProblem(): Promise<any> {
 
 export async function fetchContests(): Promise<any> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/contests`);
+    const response = await fetchWithRetry(`${API_BASE}/api/contests`);
     if (!response.ok) throw new Error('Failed to fetch contests');
     return await response.json();
   } catch (error) {
@@ -153,7 +153,7 @@ export async function fetchContests(): Promise<any> {
 
 export async function fetchUserProfile(username: string): Promise<UserProfile | null> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/user/${username}`);
+    const response = await fetchWithRetry(`${API_BASE}/api/user/${username}`);
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -164,7 +164,7 @@ export async function fetchUserProfile(username: string): Promise<UserProfile | 
 
 export async function fetchUserContest(username: string): Promise<any> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/user/${username}/contest`);
+    const response = await fetchWithRetry(`${API_BASE}/api/user/${username}/contest`);
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -175,7 +175,7 @@ export async function fetchUserContest(username: string): Promise<any> {
 
 export async function fetchUserSolved(username: string): Promise<any> {
   try {
-    const response = await fetchWithRetry(`${API_BASE}/user/${username}/solved`);
+    const response = await fetchWithRetry(`${API_BASE}/api/user/${username}/solved`);
     if (!response.ok) return null;
     return await response.json();
   } catch (error) {
@@ -190,7 +190,7 @@ export async function runCode(
   stdin?: string
 ): Promise<ExecutionResult> {
   try {
-    const response = await fetch(`${API_BASE}/run`, {
+    const response = await fetch(`${API_BASE}/api/run`, {
       method: "POST",
       headers: {
         'Content-Type': 'application/json',
@@ -216,7 +216,7 @@ export async function submitSolution(
   expectedOutput?: string
 ): Promise<ExecutionResult> {
   try {
-    const response = await fetch(`${API_BASE}/execute`, {
+    const response = await fetch(`${API_BASE}/api/execute`, {
       method: "POST",
       headers: {
         'Content-Type': 'application/json',
