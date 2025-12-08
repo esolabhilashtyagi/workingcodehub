@@ -14,6 +14,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5000,
     cors: true,
+    allowedHosts: true,
   },
   build: {
     outDir: "dist",
