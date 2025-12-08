@@ -15,6 +15,12 @@ export default defineConfig({
     port: 5000,
     cors: true,
     allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: "dist",
