@@ -35,8 +35,36 @@ PISTON_LANGUAGES = {
 problems_cache = {
     'data': None,
     'timestamp': 0,
-    'ttl': 300
+    'ttl': 3600  # Cache for 1 hour to avoid rate limits
 }
+
+daily_cache = {
+    'data': None,
+    'timestamp': 0,
+    'ttl': 3600
+}
+
+# Fallback sample problems when API is rate limited
+SAMPLE_PROBLEMS = [
+    {'id': 'two-sum', 'title': 'Two Sum', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Hash Table'], 'acRate': 56.6, 'frontendQuestionId': '1', 'paidOnly': False},
+    {'id': 'add-two-numbers', 'title': 'Add Two Numbers', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Linked List', 'Math'], 'acRate': 47.4, 'frontendQuestionId': '2', 'paidOnly': False},
+    {'id': 'longest-substring-without-repeating-characters', 'title': 'Longest Substring Without Repeating Characters', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Hash Table', 'String', 'Sliding Window'], 'acRate': 37.9, 'frontendQuestionId': '3', 'paidOnly': False},
+    {'id': 'median-of-two-sorted-arrays', 'title': 'Median of Two Sorted Arrays', 'difficulty': 'Hard', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Binary Search'], 'acRate': 45.3, 'frontendQuestionId': '4', 'paidOnly': False},
+    {'id': 'longest-palindromic-substring', 'title': 'Longest Palindromic Substring', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['String', 'Dynamic Programming'], 'acRate': 36.8, 'frontendQuestionId': '5', 'paidOnly': False},
+    {'id': 'reverse-integer', 'title': 'Reverse Integer', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Math'], 'acRate': 29.2, 'frontendQuestionId': '7', 'paidOnly': False},
+    {'id': 'palindrome-number', 'title': 'Palindrome Number', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Math'], 'acRate': 57.0, 'frontendQuestionId': '9', 'paidOnly': False},
+    {'id': 'container-with-most-water', 'title': 'Container With Most Water', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Two Pointers', 'Greedy'], 'acRate': 56.7, 'frontendQuestionId': '11', 'paidOnly': False},
+    {'id': 'roman-to-integer', 'title': 'Roman to Integer', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Hash Table', 'Math', 'String'], 'acRate': 61.8, 'frontendQuestionId': '13', 'paidOnly': False},
+    {'id': 'longest-common-prefix', 'title': 'Longest Common Prefix', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['String', 'Trie'], 'acRate': 43.5, 'frontendQuestionId': '14', 'paidOnly': False},
+    {'id': '3sum', 'title': '3Sum', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Two Pointers', 'Sorting'], 'acRate': 35.4, 'frontendQuestionId': '15', 'paidOnly': False},
+    {'id': 'valid-parentheses', 'title': 'Valid Parentheses', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['String', 'Stack'], 'acRate': 40.2, 'frontendQuestionId': '20', 'paidOnly': False},
+    {'id': 'merge-two-sorted-lists', 'title': 'Merge Two Sorted Lists', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Linked List', 'Recursion'], 'acRate': 64.9, 'frontendQuestionId': '21', 'paidOnly': False},
+    {'id': 'remove-duplicates-from-sorted-array', 'title': 'Remove Duplicates from Sorted Array', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Two Pointers'], 'acRate': 55.7, 'frontendQuestionId': '26', 'paidOnly': False},
+    {'id': 'search-insert-position', 'title': 'Search Insert Position', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Binary Search'], 'acRate': 45.8, 'frontendQuestionId': '35', 'paidOnly': False},
+    {'id': 'maximum-subarray', 'title': 'Maximum Subarray', 'difficulty': 'Medium', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Divide and Conquer', 'Dynamic Programming'], 'acRate': 50.8, 'frontendQuestionId': '53', 'paidOnly': False},
+    {'id': 'climbing-stairs', 'title': 'Climbing Stairs', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Math', 'Dynamic Programming'], 'acRate': 52.8, 'frontendQuestionId': '70', 'paidOnly': False},
+    {'id': 'binary-search', 'title': 'Binary Search', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Binary Search'], 'acRate': 58.1, 'frontendQuestionId': '704', 'paidOnly': False},
+]
 
 @app.route('/api/health', methods=['GET'])
 def health():
@@ -48,12 +76,26 @@ def health():
 
 @app.route('/api/problems', methods=['GET'])
 def get_problems():
-    """Fetch problems from LeetCode API"""
+    """Fetch problems from LeetCode API with caching and fallback"""
+    global problems_cache
+    
     try:
         limit = request.args.get('limit', 50, type=int)
         skip = request.args.get('skip', 0, type=int)
         difficulty = request.args.get('difficulty', '')
         tags = request.args.get('tags', '')
+        
+        current_time = time.time()
+        
+        # Check if we have valid cached data
+        if problems_cache['data'] and (current_time - problems_cache['timestamp']) < problems_cache['ttl']:
+            print("Returning cached problems data")
+            cached_data = problems_cache['data']
+            # Apply filters to cached data
+            filtered = cached_data
+            if difficulty:
+                filtered = [p for p in filtered if p['difficulty'].upper() == difficulty.upper()]
+            return jsonify(filtered[skip:skip+limit])
         
         # Build query params
         params = f"?limit={limit}"
@@ -69,6 +111,12 @@ def get_problems():
         
         if response.status_code == 200:
             data = response.json()
+            
+            # Check if rate limited
+            if isinstance(data, str) and 'Too many request' in data:
+                print("Rate limited by LeetCode API, returning fallback data")
+                return jsonify(SAMPLE_PROBLEMS[:limit])
+            
             # Transform to our format
             problems = []
             problem_list = data.get('problemsetQuestionList', [])
@@ -87,13 +135,37 @@ def get_problems():
                     'paidOnly': p.get('paidOnly', False)
                 })
             
+            # Cache the results
+            if not difficulty and not tags and skip == 0:
+                problems_cache['data'] = problems
+                problems_cache['timestamp'] = current_time
+                print(f"Cached {len(problems)} problems")
+            
             return jsonify(problems)
         else:
-            return jsonify({'error': 'Failed to fetch problems from LeetCode API'}), 500
+            # Check if response body indicates rate limiting
+            try:
+                response_text = response.text
+                if 'Too many request' in response_text:
+                    print("Rate limited by LeetCode API, returning fallback data")
+                    return jsonify(SAMPLE_PROBLEMS[:limit])
+            except:
+                pass
+            
+            # Return cached data if available, otherwise fallback
+            if problems_cache['data']:
+                print("API error, returning stale cached data")
+                return jsonify(problems_cache['data'][:limit])
+            
+            print("API error, returning sample problems")
+            return jsonify(SAMPLE_PROBLEMS[:limit])
             
     except Exception as e:
         print(f"Error fetching problems: {e}")
-        return jsonify({'error': str(e)}), 500
+        # Return cached data or fallback on error
+        if problems_cache['data']:
+            return jsonify(problems_cache['data'][:request.args.get('limit', 50, type=int)])
+        return jsonify(SAMPLE_PROBLEMS)
 
 @app.route('/api/problems/<problem_id>', methods=['GET'])
 def get_problem(problem_id):
@@ -158,18 +230,72 @@ def get_problem(problem_id):
 
 @app.route('/api/daily', methods=['GET'])
 def get_daily_problem():
-    """Fetch daily challenge from LeetCode API"""
+    """Fetch daily challenge from LeetCode API with caching and fallback"""
+    global daily_cache
+    
     try:
+        current_time = time.time()
+        
+        # Check if we have valid cached data
+        if daily_cache['data'] and (current_time - daily_cache['timestamp']) < daily_cache['ttl']:
+            print("Returning cached daily problem")
+            return jsonify(daily_cache['data'])
+        
         response = requests.get(f"{LEETCODE_API_URL}/daily", timeout=30)
         
         if response.status_code == 200:
-            return jsonify(response.json())
+            data = response.json()
+            
+            # Check if rate limited
+            if isinstance(data, str) and 'Too many request' in data:
+                print("Rate limited, returning fallback daily problem")
+                return jsonify({
+                    'questionTitle': 'Two Sum',
+                    'titleSlug': 'two-sum',
+                    'difficulty': 'Easy',
+                    'date': time.strftime('%Y-%m-%d')
+                })
+            
+            # Cache the result
+            daily_cache['data'] = data
+            daily_cache['timestamp'] = current_time
+            
+            return jsonify(data)
         else:
-            return jsonify({'error': 'Failed to fetch daily problem'}), 500
+            # Check if rate limited
+            try:
+                if 'Too many request' in response.text:
+                    print("Rate limited, returning fallback daily problem")
+                    return jsonify({
+                        'questionTitle': 'Two Sum',
+                        'titleSlug': 'two-sum',
+                        'difficulty': 'Easy',
+                        'date': time.strftime('%Y-%m-%d')
+                    })
+            except:
+                pass
+            
+            # Return cached or fallback
+            if daily_cache['data']:
+                return jsonify(daily_cache['data'])
+            
+            return jsonify({
+                'questionTitle': 'Two Sum',
+                'titleSlug': 'two-sum',
+                'difficulty': 'Easy',
+                'date': time.strftime('%Y-%m-%d')
+            })
             
     except Exception as e:
         print(f"Error fetching daily problem: {e}")
-        return jsonify({'error': str(e)}), 500
+        if daily_cache['data']:
+            return jsonify(daily_cache['data'])
+        return jsonify({
+            'questionTitle': 'Two Sum',
+            'titleSlug': 'two-sum',
+            'difficulty': 'Easy',
+            'date': time.strftime('%Y-%m-%d')
+        })
 
 @app.route('/api/contests', methods=['GET'])
 def get_contests():
