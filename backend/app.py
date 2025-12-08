@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 from dotenv import load_dotenv
 import os
@@ -7,8 +7,8 @@ import time
 
 load_dotenv()
 
-app = Flask(__name__)
-CORS(app)
+app = Flask(__name__, static_folder='../frontend/dist', static_url_path='')
+CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # API Configuration
 LEETCODE_API_URL = os.getenv('LEETCODE_API_URL', 'https://alfa-leetcode-api.onrender.com')
@@ -514,7 +514,29 @@ def run_code():
             'output': f'Execution failed: {str(e)}'
         }), 500
 
+@app.route('/')
+def serve_index():
+    """Serve the frontend index.html"""
+    if os.path.exists(os.path.join(app.static_folder, 'index.html')):
+        return send_from_directory(app.static_folder, 'index.html')
+    return jsonify({'message': 'API is running. Frontend not built yet.'}), 200
+
+@app.route('/<path:path>')
+def serve_static(path):
+    """Serve static files or fallback to index.html for SPA routing"""
+    if path.startswith('api/'):
+        return jsonify({'error': 'Not found'}), 404
+    
+    static_file = os.path.join(app.static_folder, path)
+    if os.path.exists(static_file):
+        return send_from_directory(app.static_folder, path)
+    
+    if os.path.exists(os.path.join(app.static_folder, 'index.html')):
+        return send_from_directory(app.static_folder, 'index.html')
+    
+    return jsonify({'error': 'Not found'}), 404
+
 if __name__ == '__main__':
-    port = int(os.getenv('BACKEND_PORT', 8000))
-    print(f"🚀 Starting CodeDuel API server on port {port}...")
+    port = int(os.getenv('PORT', 5000))
+    print(f"🚀 Starting CodeDuel server on port {port}...")
     app.run(host='0.0.0.0', port=port, debug=True, threaded=True)

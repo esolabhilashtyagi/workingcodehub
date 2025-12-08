@@ -1,19 +1,15 @@
 #!/bin/bash
 
-# Start the Python backend in the background
-cd backend
-python app.py &
-BACKEND_PID=$!
-cd ..
-
-# Wait for backend to start
-sleep 2
-
-# Install frontend dependencies if needed
+# Build the frontend first
+echo "Building frontend..."
 cd frontend
 if [ ! -d "node_modules" ]; then
     npm install
 fi
+npm run build
+cd ..
 
-# Start the frontend
-npm run dev
+# Start the Flask server (serves both API and frontend)
+echo "Starting server..."
+cd backend
+python app.py

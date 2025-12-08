@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Trophy, Medal, Crown, Flame, Search, Loader2, ExternalLink, User } from "lucide-react";
 import { motion } from "framer-motion";
