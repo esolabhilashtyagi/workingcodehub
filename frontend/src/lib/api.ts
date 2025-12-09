@@ -239,3 +239,124 @@ export async function submitSolution(
     };
   }
 }
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  role: 'recruiter' | 'candidate';
+}
+
+export interface Assessment {
+  id: number;
+  title: string;
+  candidate_email: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  created_at: string;
+  recruiter_name?: string;
+  question_count?: number;
+  completed_count?: number;
+}
+
+export interface AssessmentQuestion {
+  id: string;
+  problem_id: string;
+  problem_title: string;
+  difficulty: string;
+}
+
+export async function registerUser(email: string, password: string, name: string, role: string): Promise<{user?: User; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, name, role })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Registration failed' };
+  }
+}
+
+export async function loginUser(email: string, password: string): Promise<{user?: User; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Login failed' };
+  }
+}
+
+export async function createAssessment(recruiterId: number, title: string, candidateEmail: string, questions: Problem[]): Promise<{id?: number; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recruiterId, title, candidateEmail, questions })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to create assessment' };
+  }
+}
+
+export async function getRecruiterAssessments(recruiterId: number): Promise<Assessment[]> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/recruiter/${recruiterId}`);
+    return await response.json();
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function getCandidateAssessments(email: string): Promise<Assessment[]> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/candidate/${encodeURIComponent(email)}`);
+    return await response.json();
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function getAssessment(id: number): Promise<any> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/${id}`);
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+export async function getAssessmentReport(id: number): Promise<any> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/${id}/report`);
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+export async function submitAssessmentSolution(
+  assessmentId: number,
+  problemId: string,
+  candidateId: number,
+  code: string,
+  language: string,
+  status: string,
+  timeSpent: number
+): Promise<{id?: number; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/${assessmentId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ problemId, candidateId, code, language, status, timeSpent })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to submit solution' };
+  }
+}
