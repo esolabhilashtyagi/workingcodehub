@@ -4,24 +4,53 @@ from dotenv import load_dotenv
 import os
 import requests
 import time
-import psycopg2
-from psycopg2.extras import RealDictCursor
+from pymongo import MongoClient
+from bson import ObjectId
 import bcrypt
-import uuid
 from datetime import datetime
 
 load_dotenv()
 
-app = Flask(__name__, static_folder='../frontend/dist', static_url_path='')
+STATIC_FOLDER = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'frontend', 'dist'))
+app = Flask(__name__, static_folder=None)
+print(f"✓ Static folder: {STATIC_FOLDER}, exists: {os.path.exists(STATIC_FOLDER)}")
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 LEETCODE_API_URL = os.getenv('LEETCODE_API_URL', 'https://alfa-leetcode-api.onrender.com')
 PISTON_API_URL = 'https://emkc.org/api/v2/piston'
-DATABASE_URL = os.getenv('DATABASE_URL')
+MONGODB_URI = os.getenv('MONGODB_URI')
 
 print(f"✓ LeetCode API URL: {LEETCODE_API_URL}")
 print(f"✓ Piston Code Execution API: {PISTON_API_URL}")
-print(f"✓ Database connected: {bool(DATABASE_URL)}")
+print(f"✓ MongoDB connected: {bool(MONGODB_URI)}")
+
+mongo_client = None
+db = None
+
+def get_db():
+    global mongo_client, db
+    if db is None:
+        mongo_client = MongoClient(MONGODB_URI)
+        db = mongo_client.codeduel
+    return db
+
+def serialize_doc(doc):
+    if doc is None:
+        return None
+    doc['id'] = str(doc.pop('_id'))
+    for key, value in doc.items():
+        if isinstance(value, ObjectId):
+            doc[key] = str(value)
+        if isinstance(value, datetime):
+            doc[key] = value.isoformat()
+    return doc
+
+try:
+    test_db = get_db()
+    test_db.users.create_index('email', unique=True)
+    print("✓ MongoDB collections initialized")
+except Exception as e:
+    print(f"MongoDB init error: {e}")
 
 PISTON_LANGUAGES = {
     'python': {'language': 'python', 'version': '3.10.0'},
@@ -60,70 +89,6 @@ SAMPLE_PROBLEMS = [
     {'id': 'binary-search', 'title': 'Binary Search', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Binary Search'], 'acRate': 58.1, 'frontendQuestionId': '704', 'paidOnly': False},
 ]
 
-def get_db():
-    return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-
-def init_db():
-    conn = get_db()
-    cur = conn.cursor()
-    
-    cur.execute('''
-        CREATE TABLE IF NOT EXISTS users (
-            id SERIAL PRIMARY KEY,
-            email VARCHAR(255) UNIQUE NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
-            name VARCHAR(255) NOT NULL,
-            role VARCHAR(50) NOT NULL CHECK (role IN ('recruiter', 'candidate')),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    
-    cur.execute('''
-        CREATE TABLE IF NOT EXISTS assessments (
-            id SERIAL PRIMARY KEY,
-            title VARCHAR(255) NOT NULL,
-            recruiter_id INTEGER REFERENCES users(id),
-            candidate_email VARCHAR(255) NOT NULL,
-            status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed')),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    
-    cur.execute('''
-        CREATE TABLE IF NOT EXISTS assessment_questions (
-            id SERIAL PRIMARY KEY,
-            assessment_id INTEGER REFERENCES assessments(id) ON DELETE CASCADE,
-            problem_id VARCHAR(255) NOT NULL,
-            problem_title VARCHAR(255) NOT NULL,
-            difficulty VARCHAR(50) NOT NULL
-        )
-    ''')
-    
-    cur.execute('''
-        CREATE TABLE IF NOT EXISTS submissions (
-            id SERIAL PRIMARY KEY,
-            assessment_id INTEGER REFERENCES assessments(id) ON DELETE CASCADE,
-            problem_id VARCHAR(255) NOT NULL,
-            candidate_id INTEGER REFERENCES users(id),
-            code TEXT NOT NULL,
-            language VARCHAR(50) NOT NULL,
-            status VARCHAR(50) NOT NULL,
-            time_spent_seconds INTEGER DEFAULT 0,
-            attempts INTEGER DEFAULT 1,
-            submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    
-    conn.commit()
-    cur.close()
-    conn.close()
-    print("✓ Database tables initialized")
-
-try:
-    init_db()
-except Exception as e:
-    print(f"Database init error: {e}")
-
 @app.route('/api/auth/register', methods=['POST'])
 def register():
     try:
@@ -141,23 +106,28 @@ def register():
         
         password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
         
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute('SELECT id FROM users WHERE email = %s', (email,))
-        if cur.fetchone():
+        if db.users.find_one({'email': email}):
             return jsonify({'error': 'Email already registered'}), 400
         
-        cur.execute(
-            'INSERT INTO users (email, password_hash, name, role) VALUES (%s, %s, %s, %s) RETURNING id, email, name, role',
-            (email, password_hash, name, role)
-        )
-        user = cur.fetchone()
-        conn.commit()
-        cur.close()
-        conn.close()
+        user_doc = {
+            'email': email,
+            'password_hash': password_hash,
+            'name': name,
+            'role': role,
+            'created_at': datetime.utcnow()
+        }
+        result = db.users.insert_one(user_doc)
         
-        return jsonify({'user': dict(user)}), 201
+        return jsonify({
+            'user': {
+                'id': str(result.inserted_id),
+                'email': email,
+                'name': name,
+                'role': role
+            }
+        }), 201
     except Exception as e:
         print(f"Registration error: {e}")
         return jsonify({'error': str(e)}), 500
@@ -172,12 +142,8 @@ def login():
         if not email or not password:
             return jsonify({'error': 'Email and password are required'}), 400
         
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute('SELECT id, email, password_hash, name, role FROM users WHERE email = %s', (email,))
-        user = cur.fetchone()
-        cur.close()
-        conn.close()
+        db = get_db()
+        user = db.users.find_one({'email': email})
         
         if not user:
             return jsonify({'error': 'Invalid email or password'}), 401
@@ -187,7 +153,7 @@ def login():
         
         return jsonify({
             'user': {
-                'id': user['id'],
+                'id': str(user['_id']),
                 'email': user['email'],
                 'name': user['name'],
                 'role': user['role']
@@ -209,53 +175,53 @@ def create_assessment():
         if not recruiter_id or not title or not candidate_email or not questions:
             return jsonify({'error': 'Missing required fields'}), 400
         
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute(
-            'INSERT INTO assessments (title, recruiter_id, candidate_email) VALUES (%s, %s, %s) RETURNING id',
-            (title, recruiter_id, candidate_email)
-        )
-        assessment_id = cur.fetchone()['id']
+        assessment_doc = {
+            'title': title,
+            'recruiter_id': recruiter_id,
+            'candidate_email': candidate_email,
+            'status': 'pending',
+            'created_at': datetime.utcnow(),
+            'questions': [
+                {
+                    'problem_id': q['id'],
+                    'problem_title': q['title'],
+                    'difficulty': q['difficulty']
+                } for q in questions
+            ]
+        }
         
-        for q in questions:
-            cur.execute(
-                'INSERT INTO assessment_questions (assessment_id, problem_id, problem_title, difficulty) VALUES (%s, %s, %s, %s)',
-                (assessment_id, q['id'], q['title'], q['difficulty'])
-            )
+        result = db.assessments.insert_one(assessment_doc)
         
-        conn.commit()
-        cur.close()
-        conn.close()
-        
-        return jsonify({'id': assessment_id, 'message': 'Assessment created'}), 201
+        return jsonify({'id': str(result.inserted_id), 'message': 'Assessment created'}), 201
     except Exception as e:
         print(f"Create assessment error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/assessments/recruiter/<int:recruiter_id>', methods=['GET'])
+@app.route('/api/assessments/recruiter/<recruiter_id>', methods=['GET'])
 def get_recruiter_assessments(recruiter_id):
     try:
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute('''
-            SELECT a.id, a.title, a.candidate_email, a.status, a.created_at,
-                   COUNT(aq.id) as question_count,
-                   COUNT(DISTINCT s.problem_id) as completed_count
-            FROM assessments a
-            LEFT JOIN assessment_questions aq ON a.id = aq.assessment_id
-            LEFT JOIN submissions s ON a.id = s.assessment_id AND s.status = 'Accepted'
-            WHERE a.recruiter_id = %s
-            GROUP BY a.id
-            ORDER BY a.created_at DESC
-        ''', (recruiter_id,))
+        assessments = list(db.assessments.find({'recruiter_id': recruiter_id}))
         
-        assessments = cur.fetchall()
-        cur.close()
-        conn.close()
+        result = []
+        for a in assessments:
+            submissions = list(db.submissions.find({'assessment_id': str(a['_id'])}))
+            accepted_problems = set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted')
+            
+            result.append({
+                'id': str(a['_id']),
+                'title': a['title'],
+                'candidate_email': a['candidate_email'],
+                'status': a['status'],
+                'created_at': a['created_at'].isoformat() if isinstance(a['created_at'], datetime) else a['created_at'],
+                'question_count': len(a.get('questions', [])),
+                'completed_count': len(accepted_problems)
+            })
         
-        return jsonify([dict(a) for a in assessments])
+        return jsonify(result)
     except Exception as e:
         print(f"Get recruiter assessments error: {e}")
         return jsonify({'error': str(e)}), 500
@@ -263,61 +229,72 @@ def get_recruiter_assessments(recruiter_id):
 @app.route('/api/assessments/candidate/<email>', methods=['GET'])
 def get_candidate_assessments(email):
     try:
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute('''
-            SELECT a.id, a.title, a.status, a.created_at,
-                   u.name as recruiter_name,
-                   COUNT(aq.id) as question_count
-            FROM assessments a
-            LEFT JOIN users u ON a.recruiter_id = u.id
-            LEFT JOIN assessment_questions aq ON a.id = aq.assessment_id
-            WHERE LOWER(a.candidate_email) = LOWER(%s)
-            GROUP BY a.id, u.name
-            ORDER BY a.created_at DESC
-        ''', (email,))
+        assessments = list(db.assessments.find({'candidate_email': {'$regex': f'^{email}$', '$options': 'i'}}))
         
-        assessments = cur.fetchall()
-        cur.close()
-        conn.close()
+        result = []
+        for a in assessments:
+            recruiter = None
+            if a.get('recruiter_id'):
+                try:
+                    recruiter = db.users.find_one({'_id': ObjectId(a['recruiter_id'])})
+                except:
+                    recruiter = db.users.find_one({'_id': a['recruiter_id']})
+            
+            result.append({
+                'id': str(a['_id']),
+                'title': a['title'],
+                'status': a['status'],
+                'created_at': a['created_at'].isoformat() if isinstance(a['created_at'], datetime) else a['created_at'],
+                'recruiter_name': recruiter['name'] if recruiter else None,
+                'question_count': len(a.get('questions', []))
+            })
         
-        return jsonify([dict(a) for a in assessments])
+        return jsonify(result)
     except Exception as e:
         print(f"Get candidate assessments error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/assessments/<int:assessment_id>', methods=['GET'])
+@app.route('/api/assessments/<assessment_id>', methods=['GET'])
 def get_assessment(assessment_id):
     try:
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute('SELECT * FROM assessments WHERE id = %s', (assessment_id,))
-        assessment = cur.fetchone()
+        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
         
         if not assessment:
             return jsonify({'error': 'Assessment not found'}), 404
         
-        cur.execute('SELECT * FROM assessment_questions WHERE assessment_id = %s', (assessment_id,))
-        questions = cur.fetchall()
+        submissions = list(db.submissions.find({'assessment_id': assessment_id}))
         
-        cur.execute('SELECT * FROM submissions WHERE assessment_id = %s', (assessment_id,))
-        submissions = cur.fetchall()
-        
-        cur.close()
-        conn.close()
-        
-        result = dict(assessment)
-        result['questions'] = [dict(q) for q in questions]
-        result['submissions'] = [dict(s) for s in submissions]
+        result = {
+            'id': str(assessment['_id']),
+            'title': assessment['title'],
+            'recruiter_id': assessment['recruiter_id'],
+            'candidate_email': assessment['candidate_email'],
+            'status': assessment['status'],
+            'created_at': assessment['created_at'].isoformat() if isinstance(assessment['created_at'], datetime) else assessment['created_at'],
+            'questions': assessment.get('questions', []),
+            'submissions': [{
+                'id': str(s['_id']),
+                'problem_id': s['problem_id'],
+                'candidate_id': s['candidate_id'],
+                'code': s['code'],
+                'language': s['language'],
+                'status': s['status'],
+                'time_spent_seconds': s.get('time_spent_seconds', 0),
+                'attempts': s.get('attempts', 1),
+                'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
+            } for s in submissions]
+        }
         
         return jsonify(result)
     except Exception as e:
         print(f"Get assessment error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/assessments/<int:assessment_id>/submit', methods=['POST'])
+@app.route('/api/assessments/<assessment_id>/submit', methods=['POST'])
 def submit_solution(assessment_id):
     try:
         data = request.json
@@ -331,88 +308,85 @@ def submit_solution(assessment_id):
         if not problem_id or not candidate_id or not code:
             return jsonify({'error': 'Missing required fields'}), 400
         
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute(
-            'SELECT id, attempts FROM submissions WHERE assessment_id = %s AND problem_id = %s AND candidate_id = %s ORDER BY id DESC LIMIT 1',
-            (assessment_id, problem_id, candidate_id)
+        existing = db.submissions.find_one(
+            {'assessment_id': assessment_id, 'problem_id': problem_id, 'candidate_id': candidate_id},
+            sort=[('_id', -1)]
         )
-        existing = cur.fetchone()
-        attempts = (existing['attempts'] + 1) if existing else 1
+        attempts = (existing.get('attempts', 0) + 1) if existing else 1
         
-        cur.execute(
-            'INSERT INTO submissions (assessment_id, problem_id, candidate_id, code, language, status, time_spent_seconds, attempts) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id',
-            (assessment_id, problem_id, candidate_id, code, language, status, time_spent, attempts)
-        )
-        submission_id = cur.fetchone()['id']
+        submission_doc = {
+            'assessment_id': assessment_id,
+            'problem_id': problem_id,
+            'candidate_id': candidate_id,
+            'code': code,
+            'language': language,
+            'status': status,
+            'time_spent_seconds': time_spent,
+            'attempts': attempts,
+            'submitted_at': datetime.utcnow()
+        }
         
-        cur.execute('''
-            UPDATE assessments SET status = 
-                CASE 
-                    WHEN (SELECT COUNT(*) FROM assessment_questions WHERE assessment_id = %s) = 
-                         (SELECT COUNT(DISTINCT problem_id) FROM submissions WHERE assessment_id = %s AND status = 'Accepted')
-                    THEN 'completed'
-                    ELSE 'in_progress'
-                END
-            WHERE id = %s
-        ''', (assessment_id, assessment_id, assessment_id))
+        result = db.submissions.insert_one(submission_doc)
         
-        conn.commit()
-        cur.close()
-        conn.close()
+        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
+        if assessment:
+            total_questions = len(assessment.get('questions', []))
+            submissions = list(db.submissions.find({'assessment_id': assessment_id, 'status': 'Accepted'}))
+            solved_problems = len(set(s['problem_id'] for s in submissions))
+            
+            new_status = 'completed' if solved_problems >= total_questions else 'in_progress'
+            db.assessments.update_one({'_id': ObjectId(assessment_id)}, {'$set': {'status': new_status}})
         
-        return jsonify({'id': submission_id, 'message': 'Solution submitted'}), 201
+        return jsonify({'id': str(result.inserted_id), 'message': 'Solution submitted'}), 201
     except Exception as e:
         print(f"Submit solution error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/assessments/<int:assessment_id>/report', methods=['GET'])
+@app.route('/api/assessments/<assessment_id>/report', methods=['GET'])
 def get_assessment_report(assessment_id):
     try:
-        conn = get_db()
-        cur = conn.cursor()
+        db = get_db()
         
-        cur.execute('''
-            SELECT a.*, u.name as recruiter_name, u.email as recruiter_email
-            FROM assessments a
-            LEFT JOIN users u ON a.recruiter_id = u.id
-            WHERE a.id = %s
-        ''', (assessment_id,))
-        assessment = cur.fetchone()
+        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
         
         if not assessment:
             return jsonify({'error': 'Assessment not found'}), 404
         
-        cur.execute('SELECT * FROM assessment_questions WHERE assessment_id = %s', (assessment_id,))
-        questions = cur.fetchall()
+        recruiter = None
+        if assessment.get('recruiter_id'):
+            try:
+                recruiter = db.users.find_one({'_id': ObjectId(assessment['recruiter_id'])})
+            except:
+                pass
         
-        cur.execute('''
-            SELECT s.*, u.name as candidate_name, u.email as candidate_email
-            FROM submissions s
-            LEFT JOIN users u ON s.candidate_id = u.id
-            WHERE s.assessment_id = %s
-            ORDER BY s.submitted_at DESC
-        ''', (assessment_id,))
-        submissions = cur.fetchall()
+        submissions = list(db.submissions.find({'assessment_id': assessment_id}))
         
-        cur.execute('SELECT * FROM users WHERE LOWER(email) = LOWER(%s)', (assessment['candidate_email'],))
-        candidate = cur.fetchone()
+        candidate = db.users.find_one({'email': {'$regex': f"^{assessment['candidate_email']}$", '$options': 'i'}})
         
-        cur.close()
-        conn.close()
-        
+        questions = assessment.get('questions', [])
         total_questions = len(questions)
-        solved_questions = len(set(s['problem_id'] for s in submissions if s['status'] == 'Accepted'))
-        total_time = sum(s['time_spent_seconds'] or 0 for s in submissions)
-        total_attempts = sum(s['attempts'] or 1 for s in submissions)
+        solved_questions = len(set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted'))
+        total_time = sum(s.get('time_spent_seconds', 0) or 0 for s in submissions)
+        total_attempts = sum(s.get('attempts', 1) or 1 for s in submissions)
         
         question_stats = []
         for q in questions:
             q_submissions = [s for s in submissions if s['problem_id'] == q['problem_id']]
-            accepted = any(s['status'] == 'Accepted' for s in q_submissions)
-            q_time = sum(s['time_spent_seconds'] or 0 for s in q_submissions)
+            accepted = any(s.get('status') == 'Accepted' for s in q_submissions)
+            q_time = sum(s.get('time_spent_seconds', 0) or 0 for s in q_submissions)
             q_attempts = len(q_submissions)
+            
+            last_sub = None
+            if q_submissions:
+                last_sub = {
+                    'id': str(q_submissions[0]['_id']),
+                    'code': q_submissions[0].get('code', ''),
+                    'language': q_submissions[0].get('language', 'python'),
+                    'status': q_submissions[0].get('status', ''),
+                    'time_spent_seconds': q_submissions[0].get('time_spent_seconds', 0)
+                }
             
             question_stats.append({
                 'problem_id': q['problem_id'],
@@ -421,12 +395,24 @@ def get_assessment_report(assessment_id):
                 'solved': accepted,
                 'time_spent_seconds': q_time,
                 'attempts': q_attempts,
-                'last_submission': q_submissions[0] if q_submissions else None
+                'last_submission': last_sub
             })
         
         return jsonify({
-            'assessment': dict(assessment),
-            'candidate': dict(candidate) if candidate else {'email': assessment['candidate_email'], 'name': 'Not Registered'},
+            'assessment': {
+                'id': str(assessment['_id']),
+                'title': assessment['title'],
+                'candidate_email': assessment['candidate_email'],
+                'status': assessment['status'],
+                'created_at': assessment['created_at'].isoformat() if isinstance(assessment['created_at'], datetime) else assessment['created_at'],
+                'recruiter_name': recruiter['name'] if recruiter else None,
+                'recruiter_email': recruiter['email'] if recruiter else None
+            },
+            'candidate': {
+                'id': str(candidate['_id']) if candidate else None,
+                'email': candidate['email'] if candidate else assessment['candidate_email'],
+                'name': candidate['name'] if candidate else 'Not Registered'
+            },
             'summary': {
                 'total_questions': total_questions,
                 'solved_questions': solved_questions,
@@ -437,7 +423,17 @@ def get_assessment_report(assessment_id):
                 'avg_time_per_question': round(total_time / total_questions) if total_questions > 0 else 0
             },
             'questions': question_stats,
-            'submissions': [dict(s) for s in submissions]
+            'submissions': [{
+                'id': str(s['_id']),
+                'problem_id': s['problem_id'],
+                'candidate_id': s['candidate_id'],
+                'code': s['code'],
+                'language': s['language'],
+                'status': s['status'],
+                'time_spent_seconds': s.get('time_spent_seconds', 0),
+                'attempts': s.get('attempts', 1),
+                'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
+            } for s in submissions]
         })
     except Exception as e:
         print(f"Get report error: {e}")
@@ -449,7 +445,7 @@ def health():
         'status': 'healthy',
         'leetcode_api': LEETCODE_API_URL,
         'code_execution': 'piston',
-        'database': bool(DATABASE_URL)
+        'database': 'mongodb'
     })
 
 @app.route('/api/problems', methods=['GET'])
@@ -527,57 +523,56 @@ def get_problems():
             return jsonify(problems_cache['data'][:request.args.get('limit', 50, type=int)])
         return jsonify(SAMPLE_PROBLEMS)
 
-@app.route('/api/problems/<problem_id>', methods=['GET'])
-def get_problem(problem_id):
+@app.route('/api/problems/<slug>', methods=['GET'])
+def get_problem(slug):
     try:
-        response = requests.get(f"{LEETCODE_API_URL}/select?titleSlug={problem_id}", timeout=30)
+        response = requests.get(f"{LEETCODE_API_URL}/select?titleSlug={slug}", timeout=30)
         
         if response.status_code == 200:
             data = response.json()
             
-            examples = []
-            example_testcases = data.get('exampleTestcases', '')
+            if isinstance(data, str) and 'Too many request' in data:
+                problem = next((p for p in SAMPLE_PROBLEMS if p['id'] == slug), None)
+                if problem:
+                    return jsonify(problem)
+                return jsonify({'error': 'Problem not found'}), 404
             
-            if example_testcases:
-                lines = example_testcases.strip().split('\n')
-                for line in lines:
-                    examples.append({'input': line, 'output': '', 'explanation': ''})
+            hints = data.get('hints', [])
+            if isinstance(hints, str):
+                hints = [hints] if hints else []
             
-            problem = {
-                'id': data.get('titleSlug', problem_id),
-                'title': data.get('questionTitle', ''),
+            return jsonify({
+                'id': data.get('titleSlug', slug),
+                'title': data.get('questionTitle', data.get('title', '')),
                 'difficulty': data.get('difficulty', 'Medium'),
                 'description': data.get('question', ''),
-                'examples': examples,
+                'examples': [],
                 'constraints': [],
-                'topicTags': [tag.get('name', '') for tag in data.get('topicTags', [])],
-                'hints': data.get('hints', []),
-                'exampleTestcases': example_testcases,
-                'codeSnippets': data.get('codeSnippets', []),
-                'starterCode': {}
-            }
-            
-            for snippet in data.get('codeSnippets', []):
-                lang = snippet.get('langSlug', '').lower()
-                if lang == 'python3':
-                    problem['starterCode']['python'] = snippet.get('code', '')
-                elif lang == 'javascript':
-                    problem['starterCode']['javascript'] = snippet.get('code', '')
-                elif lang == 'cpp':
-                    problem['starterCode']['cpp'] = snippet.get('code', '')
-                elif lang == 'java':
-                    problem['starterCode']['java'] = snippet.get('code', '')
-            
-            return jsonify(problem)
+                'topicTags': data.get('topicTags', []),
+                'hints': hints,
+                'exampleTestcases': data.get('exampleTestcases', ''),
+                'starterCode': {
+                    'python': data.get('codeSnippets', {}).get('python3', ''),
+                    'javascript': data.get('codeSnippets', {}).get('javascript', ''),
+                    'cpp': data.get('codeSnippets', {}).get('cpp', ''),
+                    'java': data.get('codeSnippets', {}).get('java', '')
+                }
+            })
         else:
+            problem = next((p for p in SAMPLE_PROBLEMS if p['id'] == slug), None)
+            if problem:
+                return jsonify(problem)
             return jsonify({'error': 'Problem not found'}), 404
             
     except Exception as e:
-        print(f"Error fetching problem {problem_id}: {e}")
+        print(f"Error fetching problem {slug}: {e}")
+        problem = next((p for p in SAMPLE_PROBLEMS if p['id'] == slug), None)
+        if problem:
+            return jsonify(problem)
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/daily', methods=['GET'])
-def get_daily_problem():
+def get_daily():
     global daily_cache
     
     try:
@@ -592,161 +587,277 @@ def get_daily_problem():
             data = response.json()
             
             if isinstance(data, str) and 'Too many request' in data:
-                return jsonify({
-                    'questionTitle': 'Two Sum',
-                    'titleSlug': 'two-sum',
-                    'difficulty': 'Easy',
-                    'date': time.strftime('%Y-%m-%d')
+                return jsonify(SAMPLE_PROBLEMS[0])
+            
+            result = {
+                'id': data.get('titleSlug', data.get('questionLink', '').split('/')[-2] if data.get('questionLink') else ''),
+                'title': data.get('questionTitle', data.get('question', {}).get('title', '')),
+                'difficulty': data.get('difficulty', 'Medium'),
+                'date': data.get('date', ''),
+                'questionLink': data.get('questionLink', '')
+            }
+            
+            daily_cache['data'] = result
+            daily_cache['timestamp'] = current_time
+            
+            return jsonify(result)
+        else:
+            return jsonify(SAMPLE_PROBLEMS[0])
+            
+    except Exception as e:
+        print(f"Error fetching daily: {e}")
+        return jsonify(SAMPLE_PROBLEMS[0])
+
+@app.route('/api/contests', methods=['GET'])
+def get_contests():
+    try:
+        response = requests.get(f"{LEETCODE_API_URL}/contest", timeout=30)
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if isinstance(data, str) and 'Too many request' in data:
+                return jsonify([])
+            
+            contests = []
+            for contest in data.get('topTwoContests', []):
+                contests.append({
+                    'title': contest.get('title', ''),
+                    'titleSlug': contest.get('titleSlug', ''),
+                    'startTime': contest.get('startTime', 0),
+                    'duration': contest.get('duration', 0),
+                    'cardImg': contest.get('cardImg', '')
                 })
             
-            daily_cache['data'] = data
-            daily_cache['timestamp'] = current_time
+            return jsonify(contests)
+        else:
+            return jsonify([])
+            
+    except Exception as e:
+        print(f"Error fetching contests: {e}")
+        return jsonify([])
+
+@app.route('/api/user/<username>', methods=['GET'])
+def get_user_profile(username):
+    try:
+        response = requests.get(f"{LEETCODE_API_URL}/{username}", timeout=30)
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if isinstance(data, str) and 'Too many request' in data:
+                return jsonify({'error': 'Rate limited'}), 429
+            
+            return jsonify({
+                'username': username,
+                'name': data.get('name', ''),
+                'avatar': data.get('avatar', ''),
+                'ranking': data.get('ranking', 0),
+                'country': data.get('country', ''),
+                'company': data.get('company', ''),
+                'school': data.get('school', ''),
+                'about': data.get('about', '')
+            })
+        else:
+            return jsonify({'error': 'User not found'}), 404
+            
+    except Exception as e:
+        print(f"Error fetching user {username}: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/user/<username>/solved', methods=['GET'])
+def get_user_solved(username):
+    try:
+        response = requests.get(f"{LEETCODE_API_URL}/{username}/solved", timeout=30)
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if isinstance(data, str) and 'Too many request' in data:
+                return jsonify({'error': 'Rate limited'}), 429
             
             return jsonify(data)
         else:
-            if daily_cache['data']:
-                return jsonify(daily_cache['data'])
-            
-            return jsonify({
-                'questionTitle': 'Two Sum',
-                'titleSlug': 'two-sum',
-                'difficulty': 'Easy',
-                'date': time.strftime('%Y-%m-%d')
-            })
+            return jsonify({'error': 'User not found'}), 404
             
     except Exception as e:
-        print(f"Error fetching daily problem: {e}")
-        if daily_cache['data']:
-            return jsonify(daily_cache['data'])
-        return jsonify({
-            'questionTitle': 'Two Sum',
-            'titleSlug': 'two-sum',
-            'difficulty': 'Easy',
-            'date': time.strftime('%Y-%m-%d')
-        })
+        print(f"Error fetching solved for {username}: {e}")
+        return jsonify({'error': str(e)}), 500
 
-def execute_with_piston(language, code, stdin=''):
-    lang_config = PISTON_LANGUAGES.get(language.lower())
-    if not lang_config:
-        return None, f'Unsupported language: {language}'
-    
-    payload = {
-        'language': lang_config['language'],
-        'version': lang_config['version'],
-        'files': [{'content': code}],
-        'stdin': stdin
-    }
-    
+@app.route('/api/user/<username>/contest', methods=['GET'])
+def get_user_contest(username):
     try:
-        response = requests.post(f'{PISTON_API_URL}/execute', json=payload, timeout=30)
+        response = requests.get(f"{LEETCODE_API_URL}/{username}/contest", timeout=30)
         
-        if response.status_code != 200:
-            return None, f'Execution failed: {response.text}'
-        
-        return response.json(), None
-    except Exception as e:
-        return None, str(e)
-
-@app.route('/api/execute', methods=['POST'])
-def execute_code():
-    try:
-        data = request.json
-        language = data.get('language', 'python')
-        code = data.get('code', '')
-        stdin = data.get('stdin', '')
-        expected_output = data.get('expectedOutput', '')
-        
-        if not code:
-            return jsonify({'error': 'No code provided'}), 400
-        
-        result, error = execute_with_piston(language, code, stdin)
-        
-        if error:
-            return jsonify({'status': 'error', 'output': error}), 500
-        
-        run_result = result.get('run', {})
-        compile_result = result.get('compile', {})
-        
-        stdout = run_result.get('stdout', '')
-        stderr = run_result.get('stderr', '')
-        compile_stderr = compile_result.get('stderr', '') if compile_result else ''
-        exit_code = run_result.get('code', 0)
-        
-        if compile_stderr:
-            return jsonify({'status': 'error', 'output': compile_stderr, 'message': 'Compilation Error'})
-        
-        if exit_code != 0 or stderr:
-            return jsonify({'status': 'error', 'output': stderr or stdout or 'Runtime Error', 'message': 'Runtime Error'})
-        
-        if expected_output:
-            if stdout.strip() == expected_output.strip():
-                return jsonify({'status': 'success', 'output': stdout, 'message': 'Accepted'})
-            else:
-                return jsonify({'status': 'error', 'output': f'Output: {stdout}\nExpected: {expected_output}', 'message': 'Wrong Answer'})
-        
-        return jsonify({'status': 'success', 'output': stdout, 'message': 'Executed successfully'})
+        if response.status_code == 200:
+            data = response.json()
+            
+            if isinstance(data, str) and 'Too many request' in data:
+                return jsonify({'error': 'Rate limited'}), 429
+            
+            return jsonify(data)
+        else:
+            return jsonify({'error': 'User not found'}), 404
             
     except Exception as e:
-        print(f"Execution error: {e}")
-        return jsonify({'status': 'error', 'output': f'Execution failed: {str(e)}'}), 500
+        print(f"Error fetching contest for {username}: {e}")
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/api/run', methods=['POST'])
 def run_code():
     try:
         data = request.json
-        language = data.get('language', 'python')
+        language = data.get('language', 'python').lower()
         code = data.get('code', '')
-        stdin = data.get('stdin', '')
+        test_input = data.get('input', '')
         
         if not code:
-            return jsonify({'error': 'No code provided'}), 400
+            return jsonify({'error': 'Code is required'}), 400
         
-        result, error = execute_with_piston(language, code, stdin)
+        lang_config = PISTON_LANGUAGES.get(language)
+        if not lang_config:
+            return jsonify({'error': f'Unsupported language: {language}'}), 400
         
-        if error:
-            return jsonify({'status': 'error', 'output': error}), 500
+        payload = {
+            'language': lang_config['language'],
+            'version': lang_config['version'],
+            'files': [{'content': code}],
+            'stdin': test_input,
+            'run_timeout': 10000
+        }
         
-        run_result = result.get('run', {})
-        compile_result = result.get('compile', {})
+        response = requests.post(
+            f"{PISTON_API_URL}/execute",
+            json=payload,
+            timeout=30
+        )
         
-        stdout = run_result.get('stdout', '')
-        stderr = run_result.get('stderr', '')
-        compile_stderr = compile_result.get('stderr', '') if compile_result else ''
-        exit_code = run_result.get('code', 0)
-        
-        if compile_stderr:
-            return jsonify({'status': 'error', 'output': compile_stderr, 'message': 'Compilation Error'})
-        
-        if exit_code != 0 or stderr:
-            return jsonify({'status': 'error', 'output': stderr or stdout or 'Runtime Error', 'message': 'Runtime Error'})
-        
-        return jsonify({'status': 'success', 'output': stdout, 'message': 'Executed successfully'})
+        if response.status_code == 200:
+            result = response.json()
+            run_result = result.get('run', {})
+            
+            output = run_result.get('output', '')
+            stderr = run_result.get('stderr', '')
+            
+            if stderr and not output:
+                return jsonify({
+                    'status': 'error',
+                    'output': stderr,
+                    'message': 'Runtime Error'
+                })
+            
+            return jsonify({
+                'status': 'success',
+                'output': output,
+                'message': 'Code executed successfully'
+            })
+        else:
+            return jsonify({
+                'status': 'error',
+                'output': '',
+                'message': 'Failed to execute code'
+            }), 500
             
     except Exception as e:
-        print(f"Run error: {e}")
-        return jsonify({'status': 'error', 'output': f'Execution failed: {str(e)}'}), 500
+        print(f"Error running code: {e}")
+        return jsonify({
+            'status': 'error',
+            'output': '',
+            'message': str(e)
+        }), 500
+
+@app.route('/api/submit', methods=['POST'])
+def submit_code():
+    try:
+        data = request.json
+        language = data.get('language', 'python').lower()
+        code = data.get('code', '')
+        problem_id = data.get('problemId', '')
+        test_cases = data.get('testCases', '')
+        
+        if not code:
+            return jsonify({'error': 'Code is required'}), 400
+        
+        lang_config = PISTON_LANGUAGES.get(language)
+        if not lang_config:
+            return jsonify({'error': f'Unsupported language: {language}'}), 400
+        
+        payload = {
+            'language': lang_config['language'],
+            'version': lang_config['version'],
+            'files': [{'content': code}],
+            'stdin': test_cases,
+            'run_timeout': 10000
+        }
+        
+        response = requests.post(
+            f"{PISTON_API_URL}/execute",
+            json=payload,
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            run_result = result.get('run', {})
+            
+            output = run_result.get('output', '')
+            stderr = run_result.get('stderr', '')
+            
+            if stderr and not output:
+                return jsonify({
+                    'status': 'error',
+                    'output': stderr,
+                    'message': 'Runtime Error',
+                    'accepted': False
+                })
+            
+            return jsonify({
+                'status': 'success',
+                'output': output,
+                'message': 'Submitted successfully',
+                'accepted': True,
+                'runtime': f"{run_result.get('wall_time', 0) * 1000:.0f} ms",
+                'memory': f"{run_result.get('memory', 0) / 1024:.1f} MB" if run_result.get('memory') else "N/A"
+            })
+        else:
+            return jsonify({
+                'status': 'error',
+                'output': '',
+                'message': 'Failed to submit code',
+                'accepted': False
+            }), 500
+            
+    except Exception as e:
+        print(f"Error submitting code: {e}")
+        return jsonify({
+            'status': 'error',
+            'output': '',
+            'message': str(e),
+            'accepted': False
+        }), 500
 
 @app.route('/')
-def serve_index():
-    if os.path.exists(os.path.join(app.static_folder, 'index.html')):
-        return send_from_directory(app.static_folder, 'index.html')
-    return jsonify({'message': 'API is running. Frontend not built yet.'}), 200
+def serve_frontend():
+    index_path = os.path.join(STATIC_FOLDER, 'index.html')
+    if os.path.exists(index_path):
+        return send_from_directory(STATIC_FOLDER, 'index.html')
+    return jsonify({'message': 'CodeDuel API', 'status': 'running'})
 
 @app.route('/<path:path>')
 def serve_static(path):
     if path.startswith('api/'):
         return jsonify({'error': 'Not found'}), 404
     
-    static_file = os.path.join(app.static_folder, path)
-    if os.path.exists(static_file):
-        return send_from_directory(app.static_folder, path)
+    static_file = os.path.join(STATIC_FOLDER, path)
+    if os.path.exists(static_file) and os.path.isfile(static_file):
+        return send_from_directory(STATIC_FOLDER, path)
     
-    if os.path.exists(os.path.join(app.static_folder, 'index.html')):
-        return send_from_directory(app.static_folder, 'index.html')
+    index_path = os.path.join(STATIC_FOLDER, 'index.html')
+    if os.path.exists(index_path):
+        return send_from_directory(STATIC_FOLDER, 'index.html')
     
     return jsonify({'error': 'Not found'}), 404
 
 if __name__ == '__main__':
-    port = int(os.getenv('PORT', 5000))
-    print(f"🚀 Starting CodeDuel server on port {port}...")
-    app.run(host='0.0.0.0', port=port, debug=True, threaded=True)
+    print("🚀 Starting CodeDuel server on port 5000...")
+    app.run(host='0.0.0.0', port=5000, debug=True)

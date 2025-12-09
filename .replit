@@ -4,7 +4,7 @@ hidden = [".config", ".git", "generated-icon.png", "node_modules", "dist"]
 
 [nix]
 channel = "stable-24_05"
-packages = ["cargo", "libiconv", "rustc"]
+packages = ["cacert", "cargo", "libiconv", "rustc"]
 
 [deployment]
 deploymentTarget = "autoscale"
@@ -27,6 +27,10 @@ externalPort = 3001
 [[ports]]
 localPort = 40825
 externalPort = 3000
+
+[[ports]]
+localPort = 46559
+externalPort = 3002
 
 [env]
 PORT = "5000"
