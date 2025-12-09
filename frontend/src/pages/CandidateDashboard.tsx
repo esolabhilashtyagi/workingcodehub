@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { ClipboardList, Clock, CheckCircle, Play, Code2, LogOut, ArrowLeft, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { 
   getCandidateAssessments, 
@@ -87,7 +87,8 @@ export default function CandidateDashboard() {
       setCode(existingSubmission.code);
       setLanguage(existingSubmission.language);
     } else {
-      setCode(details?.starterCode?.[language] || getDefaultCode(language));
+      const starterCode = details?.starterCode as Record<string, string> | undefined;
+      setCode(starterCode?.[language] || getDefaultCode(language));
     }
     
     setOutput("");

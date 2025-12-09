@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
-import { Link, useLocation } from "wouter";
-import { Plus, Users, ClipboardList, BarChart3, Clock, CheckCircle, XCircle, Search, ChevronRight, LogOut } from "lucide-react";
+import { useLocation } from "wouter";
+import { Plus, Users, ClipboardList, BarChart3, Clock, CheckCircle, XCircle, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   fetchProblems, 
   createAssessment, 
