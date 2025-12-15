@@ -570,6 +570,15 @@ def get_problem(slug):
             if isinstance(hints, str):
                 hints = [hints] if hints else []
             
+            topic_tags_raw = data.get('topicTags', [])
+            topic_tags = []
+            if isinstance(topic_tags_raw, list):
+                for tag in topic_tags_raw:
+                    if isinstance(tag, dict):
+                        topic_tags.append(tag.get('name', ''))
+                    elif isinstance(tag, str):
+                        topic_tags.append(tag)
+            
             return jsonify({
                 'id': data.get('titleSlug', slug),
                 'title': data.get('questionTitle', data.get('title', '')),
@@ -577,7 +586,7 @@ def get_problem(slug):
                 'description': data.get('question', ''),
                 'examples': [],
                 'constraints': [],
-                'topicTags': data.get('topicTags', []),
+                'topicTags': topic_tags,
                 'hints': hints,
                 'exampleTestcases': data.get('exampleTestcases', ''),
                 'starterCode': {
@@ -615,7 +624,10 @@ def get_daily():
         if response.status_code == 200:
             data = response.json()
             
-            if isinstance(data, str) and 'Too many request' in data:
+            if isinstance(data, str):
+                return jsonify(SAMPLE_PROBLEMS[0])
+            
+            if not isinstance(data, dict):
                 return jsonify(SAMPLE_PROBLEMS[0])
             
             result = {
