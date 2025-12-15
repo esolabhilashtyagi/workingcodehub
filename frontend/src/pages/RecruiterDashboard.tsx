@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Plus, Users, ClipboardList, BarChart3, Clock, CheckCircle, XCircle, LogOut } from "lucide-react";
+import { Plus, Users, ClipboardList, BarChart3, Clock, CheckCircle, XCircle, LogOut, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import {
   createAssessment, 
   getRecruiterAssessments, 
   getAssessmentReport,
+  downloadAssessmentReport,
   User, 
   Problem,
   Assessment 
@@ -97,6 +98,15 @@ export default function RecruiterDashboard() {
     if (report) {
       setSelectedReport(report);
       setIsReportOpen(true);
+    }
+  };
+
+  const handleDownloadReport = async (assessmentId: number) => {
+    try {
+      await downloadAssessmentReport(assessmentId);
+      toast({ title: "Success", description: "Report downloaded successfully" });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to download report", variant: "destructive" });
     }
   };
 
@@ -361,7 +371,20 @@ export default function RecruiterDashboard() {
         <Dialog open={isReportOpen} onOpenChange={setIsReportOpen}>
           <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Candidate Report: {selectedReport?.assessment?.title}</DialogTitle>
+              <div className="flex items-center justify-between">
+                <DialogTitle>Candidate Report: {selectedReport?.assessment?.title}</DialogTitle>
+                {selectedReport && (
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => handleDownloadReport(selectedReport.assessment.id)}
+                    data-testid="button-download-report"
+                  >
+                    <Download className="w-4 h-4 mr-2" />
+                    Download JSON
+                  </Button>
+                )}
+              </div>
             </DialogHeader>
             {selectedReport && (
               <div className="space-y-6 py-4">

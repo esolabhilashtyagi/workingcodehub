@@ -344,99 +344,128 @@ def submit_solution(assessment_id):
         print(f"Submit solution error: {e}")
         return jsonify({'error': str(e)}), 500
 
+def build_candidate_report(assessment_id):
+    db = get_db()
+    
+    assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
+    
+    if not assessment:
+        return None
+    
+    recruiter = None
+    if assessment.get('recruiter_id'):
+        try:
+            recruiter = db.users.find_one({'_id': ObjectId(assessment['recruiter_id'])})
+        except:
+            pass
+    
+    submissions = list(db.submissions.find({'assessment_id': assessment_id}))
+    
+    candidate = db.users.find_one({'email': {'$regex': f"^{assessment['candidate_email']}$", '$options': 'i'}})
+    
+    questions = assessment.get('questions', [])
+    total_questions = len(questions)
+    solved_questions = len(set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted'))
+    total_time = sum(s.get('time_spent_seconds', 0) or 0 for s in submissions)
+    total_attempts = sum(s.get('attempts', 1) or 1 for s in submissions)
+    
+    question_stats = []
+    for q in questions:
+        q_submissions = [s for s in submissions if s['problem_id'] == q['problem_id']]
+        accepted = any(s.get('status') == 'Accepted' for s in q_submissions)
+        q_time = sum(s.get('time_spent_seconds', 0) or 0 for s in q_submissions)
+        q_attempts = len(q_submissions)
+        
+        last_sub = None
+        if q_submissions:
+            last_sub = {
+                'id': str(q_submissions[0]['_id']),
+                'code': q_submissions[0].get('code', ''),
+                'language': q_submissions[0].get('language', 'python'),
+                'status': q_submissions[0].get('status', ''),
+                'time_spent_seconds': q_submissions[0].get('time_spent_seconds', 0)
+            }
+        
+        question_stats.append({
+            'problem_id': q['problem_id'],
+            'problem_title': q['problem_title'],
+            'difficulty': q['difficulty'],
+            'solved': accepted,
+            'time_spent_seconds': q_time,
+            'attempts': q_attempts,
+            'last_submission': last_sub
+        })
+    
+    return {
+        'report_generated_at': datetime.utcnow().isoformat(),
+        'assessment': {
+            'id': str(assessment['_id']),
+            'title': assessment['title'],
+            'candidate_email': assessment['candidate_email'],
+            'status': assessment['status'],
+            'created_at': assessment['created_at'].isoformat() if isinstance(assessment['created_at'], datetime) else assessment['created_at'],
+            'recruiter_name': recruiter['name'] if recruiter else None,
+            'recruiter_email': recruiter['email'] if recruiter else None
+        },
+        'candidate': {
+            'id': str(candidate['_id']) if candidate else None,
+            'email': candidate['email'] if candidate else assessment['candidate_email'],
+            'name': candidate['name'] if candidate else 'Not Registered'
+        },
+        'summary': {
+            'total_questions': total_questions,
+            'solved_questions': solved_questions,
+            'completion_rate': round((solved_questions / total_questions * 100) if total_questions > 0 else 0, 1),
+            'total_time_seconds': total_time,
+            'total_time_formatted': f"{total_time // 60}m {total_time % 60}s",
+            'total_attempts': total_attempts,
+            'avg_time_per_question': round(total_time / total_questions) if total_questions > 0 else 0
+        },
+        'questions': question_stats,
+        'submissions': [{
+            'id': str(s['_id']),
+            'problem_id': s['problem_id'],
+            'candidate_id': s['candidate_id'],
+            'code': s['code'],
+            'language': s['language'],
+            'status': s['status'],
+            'time_spent_seconds': s.get('time_spent_seconds', 0),
+            'attempts': s.get('attempts', 1),
+            'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
+        } for s in submissions]
+    }
+
 @app.route('/api/assessments/<assessment_id>/report', methods=['GET'])
 def get_assessment_report(assessment_id):
     try:
-        db = get_db()
-        
-        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
-        
-        if not assessment:
+        report = build_candidate_report(assessment_id)
+        if not report:
             return jsonify({'error': 'Assessment not found'}), 404
-        
-        recruiter = None
-        if assessment.get('recruiter_id'):
-            try:
-                recruiter = db.users.find_one({'_id': ObjectId(assessment['recruiter_id'])})
-            except:
-                pass
-        
-        submissions = list(db.submissions.find({'assessment_id': assessment_id}))
-        
-        candidate = db.users.find_one({'email': {'$regex': f"^{assessment['candidate_email']}$", '$options': 'i'}})
-        
-        questions = assessment.get('questions', [])
-        total_questions = len(questions)
-        solved_questions = len(set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted'))
-        total_time = sum(s.get('time_spent_seconds', 0) or 0 for s in submissions)
-        total_attempts = sum(s.get('attempts', 1) or 1 for s in submissions)
-        
-        question_stats = []
-        for q in questions:
-            q_submissions = [s for s in submissions if s['problem_id'] == q['problem_id']]
-            accepted = any(s.get('status') == 'Accepted' for s in q_submissions)
-            q_time = sum(s.get('time_spent_seconds', 0) or 0 for s in q_submissions)
-            q_attempts = len(q_submissions)
-            
-            last_sub = None
-            if q_submissions:
-                last_sub = {
-                    'id': str(q_submissions[0]['_id']),
-                    'code': q_submissions[0].get('code', ''),
-                    'language': q_submissions[0].get('language', 'python'),
-                    'status': q_submissions[0].get('status', ''),
-                    'time_spent_seconds': q_submissions[0].get('time_spent_seconds', 0)
-                }
-            
-            question_stats.append({
-                'problem_id': q['problem_id'],
-                'problem_title': q['problem_title'],
-                'difficulty': q['difficulty'],
-                'solved': accepted,
-                'time_spent_seconds': q_time,
-                'attempts': q_attempts,
-                'last_submission': last_sub
-            })
-        
-        return jsonify({
-            'assessment': {
-                'id': str(assessment['_id']),
-                'title': assessment['title'],
-                'candidate_email': assessment['candidate_email'],
-                'status': assessment['status'],
-                'created_at': assessment['created_at'].isoformat() if isinstance(assessment['created_at'], datetime) else assessment['created_at'],
-                'recruiter_name': recruiter['name'] if recruiter else None,
-                'recruiter_email': recruiter['email'] if recruiter else None
-            },
-            'candidate': {
-                'id': str(candidate['_id']) if candidate else None,
-                'email': candidate['email'] if candidate else assessment['candidate_email'],
-                'name': candidate['name'] if candidate else 'Not Registered'
-            },
-            'summary': {
-                'total_questions': total_questions,
-                'solved_questions': solved_questions,
-                'completion_rate': round((solved_questions / total_questions * 100) if total_questions > 0 else 0, 1),
-                'total_time_seconds': total_time,
-                'total_time_formatted': f"{total_time // 60}m {total_time % 60}s",
-                'total_attempts': total_attempts,
-                'avg_time_per_question': round(total_time / total_questions) if total_questions > 0 else 0
-            },
-            'questions': question_stats,
-            'submissions': [{
-                'id': str(s['_id']),
-                'problem_id': s['problem_id'],
-                'candidate_id': s['candidate_id'],
-                'code': s['code'],
-                'language': s['language'],
-                'status': s['status'],
-                'time_spent_seconds': s.get('time_spent_seconds', 0),
-                'attempts': s.get('attempts', 1),
-                'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
-            } for s in submissions]
-        })
+        return jsonify(report)
     except Exception as e:
         print(f"Get report error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/assessments/<assessment_id>/report/download', methods=['GET'])
+def download_assessment_report(assessment_id):
+    try:
+        report = build_candidate_report(assessment_id)
+        if not report:
+            return jsonify({'error': 'Assessment not found'}), 404
+        
+        candidate_email = report['candidate']['email'].replace('@', '_at_').replace('.', '_')
+        filename = f"candidate_report_{candidate_email}_{assessment_id}.json"
+        
+        response = app.response_class(
+            response=__import__('json').dumps(report, indent=2, ensure_ascii=False),
+            status=200,
+            mimetype='application/json'
+        )
+        response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+        response.headers['Content-Type'] = 'application/json; charset=utf-8'
+        return response
+    except Exception as e:
+        print(f"Download report error: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/health', methods=['GET'])

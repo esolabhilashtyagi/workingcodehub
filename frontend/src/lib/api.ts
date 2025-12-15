@@ -340,6 +340,33 @@ export async function getAssessmentReport(id: number): Promise<any> {
   }
 }
 
+export async function downloadAssessmentReport(id: number): Promise<void> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/${id}/report/download`);
+    if (!response.ok) {
+      throw new Error('Failed to download report');
+    }
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get('Content-Disposition');
+    let filename = `candidate_report_${id}.json`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="(.+)"/);
+      if (match) filename = match[1];
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  } catch (error) {
+    console.error('Error downloading report:', error);
+    throw error;
+  }
+}
+
 export async function submitAssessmentSolution(
   assessmentId: number,
   problemId: string,
