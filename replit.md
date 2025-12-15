@@ -87,7 +87,16 @@ codeduel/
 - `/api/contests`: List contests
 - `/api/user/:username`: User profile
 - `/api/run`: Run code
-- `/api/execute`: Execute and check code
+- `/api/submit`: Submit and execute code
+- `/api/auth/register`: Register new user
+- `/api/auth/login`: User login
+- `/api/assessments`: Create assessment (POST)
+- `/api/assessments/:id`: Get assessment details
+- `/api/assessments/:id/submit`: Submit solution for assessment
+- `/api/assessments/:id/report`: Get candidate report (JSON)
+- `/api/assessments/:id/report/download`: Download candidate report as JSON file
+- `/api/assessments/recruiter/:id`: Get assessments for recruiter
+- `/api/assessments/candidate/:email`: Get assessments for candidate
 
 **Code Execution:**
 Uses Piston API for free, secure code execution in multiple languages:
