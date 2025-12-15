@@ -29,6 +29,8 @@ db = None
 
 def get_db():
     global mongo_client, db
+    if not MONGODB_URI:
+        return None
     if db is None:
         mongo_client = MongoClient(MONGODB_URI)
         db = mongo_client.codeduel
@@ -45,12 +47,16 @@ def serialize_doc(doc):
             doc[key] = value.isoformat()
     return doc
 
-try:
-    test_db = get_db()
-    test_db.users.create_index('email', unique=True)
-    print("✓ MongoDB collections initialized")
-except Exception as e:
-    print(f"MongoDB init error: {e}")
+if MONGODB_URI:
+    try:
+        test_db = get_db()
+        if test_db:
+            test_db.users.create_index('email', unique=True)
+            print("✓ MongoDB collections initialized")
+    except Exception as e:
+        print(f"MongoDB init error: {e}")
+else:
+    print("✓ Running without MongoDB (optional feature)")
 
 PISTON_LANGUAGES = {
     'python': {'language': 'python', 'version': '3.10.0'},
@@ -630,9 +636,22 @@ def get_daily():
             if not isinstance(data, dict):
                 return jsonify(SAMPLE_PROBLEMS[0])
             
+            question_id = data.get('titleSlug', '')
+            if not question_id:
+                question_link = data.get('questionLink', '')
+                if question_link:
+                    parts = question_link.split('/')
+                    question_id = parts[-2] if len(parts) > 1 else ''
+            
+            question_title = data.get('questionTitle', '')
+            if not question_title:
+                question_data = data.get('question')
+                if isinstance(question_data, dict):
+                    question_title = question_data.get('title', '')
+            
             result = {
-                'id': data.get('titleSlug', data.get('questionLink', '').split('/')[-2] if data.get('questionLink') else ''),
-                'title': data.get('questionTitle', data.get('question', {}).get('title', '')),
+                'id': question_id,
+                'title': question_title,
                 'difficulty': data.get('difficulty', 'Medium'),
                 'date': data.get('date', ''),
                 'questionLink': data.get('questionLink', '')
