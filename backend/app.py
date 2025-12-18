@@ -22,6 +22,8 @@ MONGODB_URI = os.getenv('MONGODB_URI')
 SQL_EXECUTION_API_URL = os.getenv('SQL_EXECUTION_API_URL')
 DS_EXECUTION_API_URL = os.getenv('DS_EXECUTION_API_URL')
 DATASET_STORAGE_API_URL = os.getenv('DATASET_STORAGE_API_URL')
+AGENT_EXECUTION_API_URL = os.getenv('AGENT_EXECUTION_API_URL')
+BACKEND_EXECUTION_API_URL = os.getenv('BACKEND_EXECUTION_API_URL')
 
 print(f"✓ LeetCode API URL: {LEETCODE_API_URL}")
 print(f"✓ Piston Code Execution API: {PISTON_API_URL}")
@@ -32,6 +34,10 @@ if DS_EXECUTION_API_URL:
     print(f"✓ Data Science Execution API: {DS_EXECUTION_API_URL}")
 if DATASET_STORAGE_API_URL:
     print(f"✓ Dataset Storage API: {DATASET_STORAGE_API_URL}")
+if AGENT_EXECUTION_API_URL:
+    print(f"✓ Agent/Chatbot Execution API: {AGENT_EXECUTION_API_URL}")
+if BACKEND_EXECUTION_API_URL:
+    print(f"✓ Backend Execution API: {BACKEND_EXECUTION_API_URL}")
 
 mongo_client = None
 db = None
@@ -514,6 +520,53 @@ def execute_ds_code(code, dataset_url=None):
     except Exception as e:
         return None, str(e)
 
+def execute_agent_code(code, job_profile='backend', test_cases=None, expected_behaviors=None):
+    """Execute Agent/Chatbot code via external agent execution service"""
+    if not AGENT_EXECUTION_API_URL:
+        return None, "Agent execution service not configured. Add AGENT_EXECUTION_API_URL to .env"
+    
+    try:
+        response = requests.post(
+            f"{AGENT_EXECUTION_API_URL}/execute",
+            json={
+                "code": code,
+                "job_profile": job_profile,
+                "test_cases": test_cases or [],
+                "expected_behaviors": expected_behaviors or []
+            },
+            timeout=60
+        )
+        if response.status_code == 200:
+            result = response.json()
+            return result.get('output'), result.get('error'), result.get('score', 0), result.get('correct', False)
+        else:
+            return None, f"Agent execution failed: {response.status_code}", 0, False
+    except Exception as e:
+        return None, str(e), 0, False
+
+def execute_backend_code(code, language='python', tests=None):
+    """Execute Backend code via external backend execution service"""
+    if not BACKEND_EXECUTION_API_URL:
+        return None, "Backend execution service not configured. Add BACKEND_EXECUTION_API_URL to .env"
+    
+    try:
+        response = requests.post(
+            f"{BACKEND_EXECUTION_API_URL}/execute",
+            json={
+                "code": code,
+                "language": language,
+                "tests": tests or []
+            },
+            timeout=30
+        )
+        if response.status_code == 200:
+            result = response.json()
+            return result.get('output'), result.get('error'), result.get('correct', False)
+        else:
+            return None, f"Backend execution failed: {response.status_code}", False
+    except Exception as e:
+        return None, str(e), False
+
 def evaluate_answer(question_type, answer, question_data=None):
     """Auto-evaluate answers based on question type"""
     if question_type == 'mcq':
@@ -536,7 +589,6 @@ def evaluate_answer(question_type, answer, question_data=None):
         return 'Submitted', 0
     
     elif question_type == 'data_science':
-        # Execute Data Science code via external service if configured
         if DS_EXECUTION_API_URL:
             code = answer.get('code', '')
             dataset_url = question_data.get('dataset_url') if question_data else None
@@ -548,7 +600,34 @@ def evaluate_answer(question_type, answer, question_data=None):
             return 'Wrong Answer', 0
         return 'Submitted', 0
     
-    elif question_type in ['dsa', 'backend', 'frontend']:
+    elif question_type in ['agent', 'chatbot']:
+        if AGENT_EXECUTION_API_URL:
+            code = answer.get('code', '')
+            job_profile = question_data.get('job_profile', 'backend') if question_data else 'backend'
+            test_cases = question_data.get('test_cases', []) if question_data else []
+            expected_behaviors = question_data.get('expected_behaviors', []) if question_data else []
+            output, error, score, correct = execute_agent_code(code, job_profile, test_cases, expected_behaviors)
+            if error:
+                return 'Runtime Error', 0
+            if correct:
+                return 'Accepted', question_data.get('points', 100) if question_data else 100
+            return 'Wrong Answer', int(score * (question_data.get('points', 100) if question_data else 100) / 100)
+        return 'Submitted', 0
+    
+    elif question_type == 'backend':
+        if BACKEND_EXECUTION_API_URL:
+            code = answer.get('code', '')
+            language = answer.get('language', 'python')
+            tests = question_data.get('tests', []) if question_data else []
+            output, error, correct = execute_backend_code(code, language, tests)
+            if error:
+                return 'Runtime Error', 0
+            if correct:
+                return 'Accepted', question_data.get('points', 100) if question_data else 100
+            return 'Wrong Answer', 0
+        return 'Submitted', 0
+    
+    elif question_type in ['dsa', 'frontend']:
         return 'Submitted', 0
     
     return 'Submitted', 0

@@ -80,6 +80,26 @@ services:
         python api.py
       "
 
+  # Agent/Chatbot Execution Service
+  agent-executor:
+    image: python:3.11-slim
+    container_name: skillduel_agent_service
+    ports:
+      - "4004:5000"
+    environment:
+      FLASK_APP: /app/api.py
+      FLASK_ENV: development
+    volumes:
+      - ./services/agent:/app
+    networks:
+      - skillduel_network
+    working_dir: /app
+    command: >
+      sh -c "
+        pip install flask &&
+        python api.py
+      "
+
   # MongoDB (optional - for local development)
   # Uncomment if you want to use local MongoDB instead of MongoDB Atlas
   # mongodb:
