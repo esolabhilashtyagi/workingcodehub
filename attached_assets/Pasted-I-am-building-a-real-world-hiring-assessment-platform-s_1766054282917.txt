@@ -1,0 +1,190 @@
+I am building a real-world hiring assessment platform similar to LeetCode,
+but designed to evaluate candidates for ALL tech roles in one place
+(DSA, SQL, Data Science, ML, Backend, Frontend).
+
+The platform name is: SkillDuel
+
+====================================================
+1) TARGET USERS
+====================================================
+
+User Type: Recruiters
+Pain Point:
+- Using multiple fragmented tools (LeetCode, HackerRank, take-home tests)
+Value Proposition:
+- Single unified platform to assess candidates for all roles
+
+User Type: Hiring Managers
+Pain Point:
+- Hard to compare candidates across different assessment tools
+Value Proposition:
+- Standardized scoring, analytics, and comparison dashboards
+
+User Type: Candidates
+Pain Point:
+- Forced to learn and use multiple platforms for interviews
+Value Proposition:
+- Familiar LeetCode-like experience for all assessments
+
+====================================================
+2) CORE REQUIREMENT
+====================================================
+
+Recruiters will create and assign ANY type of question.
+The platform itself must provide the correct execution environment so
+candidates can run code and be evaluated automatically.
+
+Candidates should:
+- Never set up environments manually
+- Never install databases or OS packages
+- Only write code / queries / answers in the browser
+
+====================================================
+3) QUESTION TYPES SUPPORTED
+====================================================
+
+- DSA coding problems
+- SQL queries
+- Data Science / ML challenges
+- Backend & Frontend tasks
+- MCQs and case studies
+
+====================================================
+4) CANDIDATE FEATURES
+====================================================
+
+Feature: Unified IDE
+Description:
+- Monaco editor with syntax highlighting for 10+ languages
+
+Feature: One-click library install
+Description:
+- Click to enable pandas, sklearn, Node.js packages (no internet access)
+
+Feature: Dataset browser
+Description:
+- View/download CSV/JSON files for data science questions
+
+Feature: Multiple question types
+Description:
+- MCQ, coding, SQL, notebook, case study in one assessment
+
+Feature: Timer HUD
+Description:
+- Countdown timer with server-side auto-submit
+
+Feature: Auto-save drafts
+Description:
+- Automatically save candidate work periodically
+
+Feature: Test case preview
+Description:
+- Show sample inputs and outputs
+
+Feature: Submission history
+Description:
+- Candidates can review past attempts and code
+
+====================================================
+5) RECRUITER FEATURES
+====================================================
+
+Feature: Challenge bank
+Description:
+- Browse and create questions by role, skill, difficulty
+
+Feature: Assessment builder
+Description:
+- Combine MCQ + coding + SQL + DS in one test
+
+Feature: Dataset uploader
+Description:
+- Upload CSV/JSON files for data science challenges
+
+Feature: Library whitelist
+Description:
+- Control which packages candidates can use per question
+
+Feature: Time limits
+Description:
+- Per-question or total assessment limits
+
+Feature: Proctoring controls
+Description:
+- Optional webcam and screen recording
+
+Feature: Analytics dashboard
+Description:
+- Scores, time taken, code quality metrics
+
+Feature: Candidate comparison
+Description:
+- Side-by-side scoring and ranking
+
+Feature: Export reports
+Description:
+- PDF / Excel export for hiring committees
+
+====================================================
+6) REAL-WORLD EXECUTION BEHAVIOR
+====================================================
+
+A) SQL QUESTIONS
+- Platform spins up a temporary isolated database automatically
+- Schema and seed data are provided by recruiter
+- Candidate only writes SQL queries in browser
+- Queries are executed safely and results are compared
+- Database is destroyed after submission
+
+B) DATA SCIENCE / ML QUESTIONS
+- Platform provides pre-built Python environments
+- Libraries like pandas, numpy, scikit-learn, tensorflow are available
+- Recruiter uploads datasets (CSV/JSON)
+- Datasets are mounted read-only during execution
+- Candidate writes Python code only
+- Platform executes code and evaluates metrics (accuracy, F1, etc.)
+- No internet access inside execution environment
+
+C) DSA / GENERAL CODING
+- Code executed via sandboxed runners (Judge0 / Piston / Docker)
+- Visible and hidden test cases
+- Score based on correctness and performance
+
+====================================================
+7) ENVIRONMENT RULES (VERY IMPORTANT)
+====================================================
+
+- All execution runs inside isolated containers
+- CPU, memory, and time limits enforced
+- Containers destroyed after each run
+- Same environment for all candidates (fairness)
+- No outbound internet access during execution
+
+====================================================
+8) AUTO-EVALUATION STRATEGY
+====================================================
+
+- DSA → Test case pass/fail + performance
+- SQL → Result set comparison
+- Data Science → Model metrics
+- Backend → API test suites
+- Frontend → UI and interaction tests
+- MCQ → Direct answer matching
+
+====================================================
+9) WHAT I WANT FROM YOU
+====================================================
+
+- Design the real-world execution architecture
+- Propose Docker-based environments per question type
+- Define how each question triggers the correct environment
+- Provide API flows for submission → execution → grading
+- Keep solutions realistic for MVP and free-tier infrastructure
+- Prefer concrete implementation steps over theory
+
+ASSUME:
+- Recruiters fully control question creation
+- Candidates only write code/queries
+- Platform handles execution, security, grading, and reporting
+
+Think like a real production hiring platform, not a demo.
