@@ -2,14 +2,59 @@
 Agent/Chatbot Execution Service
 Evaluates chatbot implementations with tool-calling, state management, and conversation handling
 Supports all job profiles: DSA, SQL, Data Science, ML, Backend, Frontend, DevOps
+Auto-installs required packages for LLM backends (OpenAI, Claude, Anthropic, etc.)
 """
 from flask import Flask, request, jsonify
 import json
 import os
 import re
 import traceback
+import subprocess
 
 app = Flask(__name__)
+
+def install_agent_dependencies(code):
+    """Auto-install required packages for agent code"""
+    packages_to_install = []
+    
+    # Check for LLM libraries
+    llm_libs = {
+        'openai': 'openai',
+        'anthropic': 'anthropic',
+        'cohere': 'cohere',
+        'langchain': 'langchain',
+        'llama': 'llama-index',
+        'replicate': 'replicate'
+    }
+    
+    for pattern, pkg in llm_libs.items():
+        if re.search(rf'import\s+{pattern}|from\s+{pattern}', code, re.IGNORECASE):
+            packages_to_install.append(pkg)
+    
+    # Check for common libraries
+    common_libs = {
+        'requests': 'requests',
+        'pandas': 'pandas',
+        'numpy': 'numpy',
+        'json': None,
+        'asyncio': None,
+        'httpx': 'httpx',
+        'aiohttp': 'aiohttp'
+    }
+    
+    for pattern, pkg in common_libs.items():
+        if pkg and re.search(rf'import\s+{pattern}|from\s+{pattern}', code, re.IGNORECASE):
+            packages_to_install.append(pkg)
+    
+    if packages_to_install:
+        try:
+            subprocess.run(
+                ['pip', 'install', '-q'] + list(set(packages_to_install)),
+                timeout=120,
+                capture_output=True
+            )
+        except:
+            pass
 
 MOCK_TOOLS = {
     'get_user': {
@@ -111,6 +156,8 @@ def execute_agent():
         
         if not code:
             return jsonify({'error': 'Code required', 'correct': False}), 400
+        
+        install_agent_dependencies(code)
         
         results = {
             'tests_passed': 0,
