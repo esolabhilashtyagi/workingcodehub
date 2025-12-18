@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # SQL Execution Service
+  sql-executor:
+    image: postgres:15-alpine
+    container_name: skillduel_sql_service
+    ports:
+      - "4000:5000"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: assessments
+    volumes:
+      - ./services/sql:/app
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - skillduel_network
+    command: ["sh", "-c", "postgres & sleep 3 && python /app/api.py"]
+
+  # Data Science Execution Service
+  ds-executor:
+    image: python:3.11-slim
+    container_name: skillduel_ds_service
+    ports:
+      - "4001:5000"
+    environment:
+      FLASK_APP: /app/api.py
+      FLASK_ENV: development
+    volumes:
+      - ./services/ds:/app
+      - ./datasets:/datasets:ro
+    networks:
+      - skillduel_network
+    working_dir: /app
+    command: >
+      sh -c "
+        pip install flask requests pandas numpy scipy scikit-learn matplotlib seaborn xgboost &&
+        python api.py
+      "
+
+  # Dataset Storage Service
+  dataset-storage:
+    image: python:3.11-slim
+    container_name: skillduel_dataset_service
+    ports:
+      - "4002:5000"
+    environment:
+      FLASK_APP: /app/api.py
+      FLASK_ENV: development
+    volumes:
+      - ./services/dataset-storage:/app
+      - ./datasets:/datasets
+    networks:
+      - skillduel_network
+    working_dir: /app
+    command: >
+      sh -c "
+        pip install flask &&
+        python api.py
+      "
+
+  # Backend Execution Service
+  backend-executor:
+    image: python:3.11-slim
+    container_name: skillduel_backend_service
+    ports:
+      - "4003:5000"
+    environment:
+      FLASK_APP: /app/api.py
+      FLASK_ENV: development
+    volumes:
+      - ./services/backend:/app
+    networks:
+      - skillduel_network
+    working_dir: /app
+    command: >
+      sh -c "
+        pip install flask requests &&
+        python api.py
+      "
+
+  # MongoDB (optional - for local development)
+  # Uncomment if you want to use local MongoDB instead of MongoDB Atlas
+  # mongodb:
+  #   image: mongo:6
+  #   container_name: skillduel_mongodb
+  #   ports:
+  #     - "27017:27017"
+  #   environment:
+  #     MONGO_INITDB_ROOT_USERNAME: admin
+  #     MONGO_INITDB_ROOT_PASSWORD: password
+  #   volumes:
+  #     - mongodb_data:/data/db
+  #   networks:
+  #     - skillduel_network
+
+volumes:
+  postgres_data:
+  # mongodb_data:
+
+networks:
+  skillduel_network:
+    driver: bridge
