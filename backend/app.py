@@ -476,6 +476,44 @@ def get_assessment(assessment_id):
         print(f"Get assessment error: {e}")
         return jsonify({'error': str(e)}), 500
 
+def execute_sql_query(query, expected_output=None):
+    """Execute SQL query via external SQL execution service"""
+    if not SQL_EXECUTION_API_URL:
+        return None, "SQL execution service not configured. Add SQL_EXECUTION_API_URL to .env"
+    
+    try:
+        response = requests.post(
+            f"{SQL_EXECUTION_API_URL}/execute",
+            json={"query": query, "expected_output": expected_output},
+            timeout=30
+        )
+        if response.status_code == 200:
+            result = response.json()
+            return result.get('output'), result.get('error')
+        else:
+            return None, f"SQL execution failed: {response.status_code}"
+    except Exception as e:
+        return None, str(e)
+
+def execute_ds_code(code, dataset_url=None):
+    """Execute Data Science code via external DS execution service"""
+    if not DS_EXECUTION_API_URL:
+        return None, "Data Science execution service not configured. Add DS_EXECUTION_API_URL to .env"
+    
+    try:
+        response = requests.post(
+            f"{DS_EXECUTION_API_URL}/execute",
+            json={"code": code, "dataset_url": dataset_url},
+            timeout=60
+        )
+        if response.status_code == 200:
+            result = response.json()
+            return result.get('output'), result.get('error')
+        else:
+            return None, f"DS execution failed: {response.status_code}"
+    except Exception as e:
+        return None, str(e)
+
 def evaluate_answer(question_type, answer, question_data=None):
     """Auto-evaluate answers based on question type"""
     if question_type == 'mcq':
@@ -485,9 +523,32 @@ def evaluate_answer(question_type, answer, question_data=None):
         return 'Submitted', 0
     
     elif question_type == 'sql':
+        # Execute SQL via external service if configured
+        if SQL_EXECUTION_API_URL:
+            query = answer.get('query', '')
+            expected_output = question_data.get('expected_output') if question_data else None
+            output, error = execute_sql_query(query, expected_output)
+            if error:
+                return 'Runtime Error', 0
+            if output:
+                return 'Accepted', question_data.get('points', 100) if question_data else 100
+            return 'Wrong Answer', 0
         return 'Submitted', 0
     
-    elif question_type in ['dsa', 'data_science', 'backend', 'frontend']:
+    elif question_type == 'data_science':
+        # Execute Data Science code via external service if configured
+        if DS_EXECUTION_API_URL:
+            code = answer.get('code', '')
+            dataset_url = question_data.get('dataset_url') if question_data else None
+            output, error = execute_ds_code(code, dataset_url)
+            if error:
+                return 'Runtime Error', 0
+            if output:
+                return 'Accepted', question_data.get('points', 100) if question_data else 100
+            return 'Wrong Answer', 0
+        return 'Submitted', 0
+    
+    elif question_type in ['dsa', 'backend', 'frontend']:
         return 'Submitted', 0
     
     return 'Submitted', 0
