@@ -1,0 +1,550 @@
+I am building a real-world hiring assessment platform similar to LeetCode,vscode or jupyter
+but designed to evaluate candidates for ALL tech roles in one place
+(DSA, SQL, Data Science, ML, Backend, Frontend).
+
+The platform name is: SkillDuel
+
+1) TARGET USERS
+
+User Type: Recruiters
+Pain Point:
+- Using multiple fragmented tools (LeetCode, HackerRank, take-home tests,jupyter ,vscode)
+Value Proposition:
+- Single unified platform to assess candidates for all roles
+
+User Type: Hiring Managers
+Pain Point:
+- Hard to compare candidates across different assessment tools
+Value Proposition:
+- Standardized scoring, analytics, and comparison dashboards
+
+User Type: Candidates
+Pain Point:
+- Forced to learn and use multiple platforms for interviews
+Value Proposition:
+- Familiar LeetCode-like experience for all assessments
+
+2) CORE REQUIREMENT
+Recruiters will create and assign ANY type of question.
+The platform itself must provide the correct execution environment so
+candidates can run code and be evaluated automatically.
+
+Candidates should:
+- Never set up environments manually
+- Never install databases or OS packages
+- Only write code / queries / answers in the browser
+
+3) QUESTION TYPES SUPPORTED
+
+- DSA coding problems
+- SQL queries
+- Data Science / ML challenges
+- Backend & Frontend tasks
+- MCQs and case studies
+
+4) CANDIDATE FEATURES
+Feature: Unified IDE
+Description:
+- Monaco editor with syntax highlighting for 10+ languages
+
+Feature: One-click library install
+Description:
+- Click to enable pandas, sklearn, Node.js packages (no internet access)
+
+Feature: Dataset browser
+Description:
+- View/download CSV/JSON files for data science questions
+
+Feature: Multiple question types
+Description:
+- MCQ, coding, SQL, notebook, case study in one assessment
+
+Feature: Timer HUD
+Description:
+- Countdown timer with server-side auto-submit
+
+Feature: Auto-save drafts
+Description:
+- Automatically save candidate work periodically
+
+Feature: Test case preview
+Description:
+- Show sample inputs and outputs and test cases as per the difficulty 
+
+Feature: Submission history
+Description:
+- Candidates can review past attempts and code
+
+
+5) RECRUITER FEATURES
+
+Feature: Challenge bank
+Description:-
+- Browse and create/upload qs along with necessary dataset if any  questions by role, skill, difficulty
+
+Feature: Assessment builder
+Description:
+- Combine MCQ + coding + SQL + DS in one test.. This is optional like we should have the access to have mcq only coding or all .
+
+Feature: Dataset uploader
+Description:
+- Upload CSV/JSON files for data science challenges
+
+Feature: Library whitelist
+Description:
+- Control which packages candidates can use per question and make them ready to be install or any lib he wants all such lib should be ready to use 
+
+Feature: Time limits
+Description:
+- Per-question or total assessment limits
+
+
+Feature: Analytics dashboard
+Description:
+- Scores, time taken, code quality metrics
+
+Feature: Candidate comparison
+Description:
+- Side-by-side scoring and ranking
+
+Feature: Export reports
+Description:
+- PDF / Excel export for hiring committees
+
+6) REAL-WORLD EXECUTION BEHAVIOR
+A) SQL QUESTIONS
+Platform spins up a temporary isolated database automatically
+
+
+Schema and seed data are provided by recruiter
+
+
+Candidate only writes SQL queries in the browser
+
+
+Queries are executed safely inside the isolated database
+
+
+Result sets are compared against expected output
+
+
+Optional efficiency checks (execution plan / row count)
+
+
+Database is destroyed after submission
+
+
+B) DATA SCIENCE / ML QUESTIONS
+Platform provides pre-built Python execution environments
+
+
+Common libraries are available:
+
+
+pandas, numpy, scipy
+
+
+scikit-learn, xgboost
+
+
+tensorflow / pytorch
+
+
+agent / workflow libraries (offline)
+
+
+Recruiter uploads datasets (CSV / JSON / config files)
+
+
+Datasets are mounted read-only during execution
+
+
+Candidate writes Python code only
+
+
+Platform executes code and evaluates:
+
+
+ML metrics (accuracy, F1, precision, recall)
+
+
+OR task-based behavior (data processing, pipelines)
+
+
+Supports:
+
+
+ML models
+
+
+Feature engineering
+
+
+ETL pipelines
+
+
+Offline agents and chatbots (no live API calls)
+
+
+No outbound internet access inside execution environment
+
+
+C) AGENT / CHATBOT / TOOL-CALLING TASKS
+Platform provides offline agent environment
+
+
+Mock tools / APIs are provided by recruiter
+
+
+Candidate implements:
+
+
+Agent logic
+
+
+Tool-calling
+
+
+State management
+
+
+Evaluation is behavior-based, not API-based
+
+
+Platform validates:
+
+
+Correct tool usage
+
+
+Correct responses
+
+
+Logical reasoning flow
+
+
+No external API or internet access allowed
+
+
+D) DSA / GENERAL CODING
+Code executed via sandboxed runners (Judge0 / Piston / Docker)
+
+
+Supports multiple programming languages
+
+
+Visible and hidden test cases
+
+
+Score based on:
+
+
+Correctness
+
+
+Time complexity
+
+
+Space usage (where applicable)
+
+
+Execution time and memory limits enforced
+
+
+E) BACKEND DEVELOPMENT TASKS
+Platform provides backend runtime environments:
+
+
+Node.js / Python / Java
+
+
+Candidate writes API or service logic
+
+
+Platform executes automated test suites:
+
+
+Endpoint correctness
+
+
+Response format
+
+
+Error handling
+
+
+No external network calls
+
+
+Score based on functional correctness and test coverage
+
+
+F) FRONTEND DEVELOPMENT TASKS
+Platform provides sandboxed browser environment
+
+
+Candidate builds UI components or pages
+
+
+Platform runs:
+
+
+Automated UI tests
+
+
+Interaction tests
+
+
+Visual regression checks
+
+
+Score based on correctness, usability, and UI behavior
+
+
+G) MCQ & CASE STUDIES
+MCQs evaluated via direct answer matching
+
+
+Case studies evaluated via:
+
+
+Rubric-based scoring
+
+
+AI-assisted review (optional)
+
+
+Time-bound and auto-submitted
+
+
+7) ENVIRONMENT RULES (VERY IMPORTANT)
+- All execution runs inside isolated containers
+- CPU, memory, and time limits enforced
+- Containers destroyed after each run
+- Same environment for all candidates (fairness)
+- No outbound internet access during execution
+
+8) AUTO-EVALUATION STRATEGY
+A) DSA / GENERAL CODING
+Execute candidate code against visible and hidden test cases
+
+
+Validate:
+
+
+Correct output
+
+
+Edge case handling
+
+
+Measure:
+
+
+Execution time
+
+
+Memory usage
+
+
+Score calculation based on:
+
+
+Test case pass percentage
+
+
+Time complexity thresholds
+
+
+Space efficiency (where applicable)
+
+
+B) SQL QUERIES
+Execute queries on isolated, recruiter-defined databases
+
+
+Compare:
+
+
+Result set rows
+
+
+Column order and data types
+
+
+Validate:
+
+
+Correctness of joins, filters, aggregations
+
+
+Optional advanced checks:
+
+
+Query efficiency (EXPLAIN plan)
+
+
+Avoidance of forbidden operations
+
+
+Score weighted by correctness and query quality
+
+
+C) DATA SCIENCE / MACHINE LEARNING
+Execute candidate’s Python code in offline sandbox
+
+
+Auto-extract predictions or outputs
+
+
+Evaluate using:
+
+
+Classification metrics (Accuracy, Precision, Recall, F1)
+
+
+Regression metrics (RMSE, MAE, R²)
+
+
+Validate:
+
+
+Data preprocessing steps
+
+
+Feature usage
+
+
+Score based on:
+
+
+Metric thresholds
+
+
+Model robustness
+
+
+Reproducibility
+
+
+D) AGENTS / CHATBOTS / TOOL-CALLING TASKS
+Execute agent logic with mock tools and predefined inputs
+
+
+Evaluate:
+
+
+Correct tool invocation
+
+
+Logical reasoning flow
+
+
+State handling
+
+
+Validate final outputs against expected responses
+
+
+Score based on:
+
+
+Behavioral correctness
+
+
+Decision accuracy
+
+
+Error handling
+
+
+E) BACKEND DEVELOPMENT
+Deploy candidate’s service in temporary container
+
+
+Run automated test suites:
+
+
+API correctness
+
+
+Request/response validation
+
+
+Error and edge case handling
+
+
+Measure:
+
+
+Response time
+
+
+Stability under basic load
+
+
+Score based on functional completeness and test coverage
+
+
+F) FRONTEND DEVELOPMENT
+Render candidate UI in sandboxed browser
+
+
+Run automated checks:
+
+
+UI rendering
+
+
+User interactions
+
+
+Accessibility basics
+
+
+Perform:
+
+
+Visual regression tests
+
+
+DOM structure validation
+
+
+Score based on correctness, usability, and UI consistency
+
+
+G) MCQ
+Evaluate via direct answer matching
+
+
+Support:
+
+
+Single-select and multi-select questions
+
+
+Partial marking (if enabled)
+
+
+Score instantly on submission
+
+
+
+9) WHAT I WANT FROM YOU
+- Design the real-world execution architecture
+- Propose Docker-based environments per question type
+- Define how each question triggers the correct environment
+- Provide API flows for submission → execution → grading
+- Keep solutions realistic for MVP and free-tier infrastructure
+- Prefer concrete implementation steps over theory
+
+ASSUME:
+- Recruiters fully control question creation
+- Candidates only write code/queries
+- Platform handles execution, security, grading, and reporting
+
+Think like a real production hiring platform, not a demo.
+Design with Docker + config-based limits now, and upgrading to paid infrastructure will make your platform faster and more scalable without changing your code but as of now free tier link should also work.
+The DSA thing has been implemented for other roles . use backend in python ..keep frontend and backend in different folder use standard json format create perfect endpoints apis …and make a clean neat code 
+
