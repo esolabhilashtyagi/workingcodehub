@@ -950,6 +950,494 @@ def health():
         'database': 'mongodb'
     })
 
+@app.route('/api/datasets', methods=['POST'])
+def upload_dataset():
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        data = request.json
+        name = data.get('name', '').strip()
+        content = data.get('content', '')
+        file_type = data.get('file_type', 'csv')
+        description = data.get('description', '')
+        created_by = data.get('created_by', '')
+        
+        if not name or not content:
+            return jsonify({'error': 'Name and content are required'}), 400
+        
+        dataset_doc = {
+            'name': name,
+            'content': content,
+            'file_type': file_type,
+            'description': description,
+            'created_by': created_by,
+            'created_at': datetime.utcnow(),
+            'size_bytes': len(content.encode('utf-8'))
+        }
+        
+        result = db.datasets.insert_one(dataset_doc)
+        
+        return jsonify({
+            'id': str(result.inserted_id),
+            'name': name,
+            'message': 'Dataset uploaded successfully'
+        }), 201
+    except Exception as e:
+        print(f"Upload dataset error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/datasets', methods=['GET'])
+def get_datasets():
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        created_by = request.args.get('created_by')
+        query = {}
+        if created_by:
+            query['created_by'] = created_by
+        
+        datasets = list(db.datasets.find(query))
+        
+        return jsonify([{
+            'id': str(d['_id']),
+            'name': d['name'],
+            'file_type': d.get('file_type', 'csv'),
+            'description': d.get('description', ''),
+            'size_bytes': d.get('size_bytes', 0),
+            'created_at': d['created_at'].isoformat() if isinstance(d['created_at'], datetime) else d['created_at']
+        } for d in datasets])
+    except Exception as e:
+        print(f"Get datasets error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/datasets/<dataset_id>', methods=['GET'])
+def get_dataset(dataset_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        dataset = db.datasets.find_one({'_id': ObjectId(dataset_id)})
+        
+        if not dataset:
+            return jsonify({'error': 'Dataset not found'}), 404
+        
+        return jsonify({
+            'id': str(dataset['_id']),
+            'name': dataset['name'],
+            'content': dataset.get('content', ''),
+            'file_type': dataset.get('file_type', 'csv'),
+            'description': dataset.get('description', ''),
+            'size_bytes': dataset.get('size_bytes', 0),
+            'created_at': dataset['created_at'].isoformat() if isinstance(dataset['created_at'], datetime) else dataset['created_at']
+        })
+    except Exception as e:
+        print(f"Get dataset error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/datasets/<dataset_id>/download', methods=['GET'])
+def download_dataset(dataset_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        dataset = db.datasets.find_one({'_id': ObjectId(dataset_id)})
+        
+        if not dataset:
+            return jsonify({'error': 'Dataset not found'}), 404
+        
+        content = dataset.get('content', '')
+        file_type = dataset.get('file_type', 'csv')
+        name = dataset['name']
+        
+        mime_type = 'text/csv' if file_type == 'csv' else 'application/json'
+        
+        response = app.response_class(
+            response=content,
+            status=200,
+            mimetype=mime_type
+        )
+        response.headers['Content-Disposition'] = f'attachment; filename="{name}.{file_type}"'
+        return response
+    except Exception as e:
+        print(f"Download dataset error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/datasets/<dataset_id>', methods=['DELETE'])
+def delete_dataset(dataset_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        result = db.datasets.delete_one({'_id': ObjectId(dataset_id)})
+        
+        if result.deleted_count == 0:
+            return jsonify({'error': 'Dataset not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Dataset deleted'})
+    except Exception as e:
+        print(f"Delete dataset error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/submissions/history/<candidate_id>', methods=['GET'])
+def get_submission_history(candidate_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        limit = request.args.get('limit', 50, type=int)
+        skip = request.args.get('skip', 0, type=int)
+        
+        submissions = list(db.submissions.find(
+            {'candidate_id': candidate_id}
+        ).sort('submitted_at', -1).skip(skip).limit(limit))
+        
+        total = db.submissions.count_documents({'candidate_id': candidate_id})
+        
+        result = []
+        for s in submissions:
+            assessment = db.assessments.find_one({'_id': ObjectId(s['assessment_id'])}) if s.get('assessment_id') else None
+            
+            result.append({
+                'id': str(s['_id']),
+                'assessment_id': s.get('assessment_id'),
+                'assessment_title': assessment['title'] if assessment else 'Unknown',
+                'question_id': s.get('question_id', s.get('problem_id')),
+                'question_type': s.get('question_type', 'dsa'),
+                'code': s.get('code', ''),
+                'language': s.get('language', ''),
+                'query': s.get('query', ''),
+                'selected_option': s.get('selected_option', ''),
+                'status': s['status'],
+                'score': s.get('score', 0),
+                'time_spent_seconds': s.get('time_spent_seconds', 0),
+                'attempts': s.get('attempts', 1),
+                'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
+            })
+        
+        return jsonify({
+            'submissions': result,
+            'total': total,
+            'has_more': (skip + limit) < total
+        })
+    except Exception as e:
+        print(f"Get submission history error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/candidates/compare', methods=['POST'])
+def compare_candidates():
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        data = request.json
+        assessment_ids = data.get('assessment_ids', [])
+        
+        if not assessment_ids:
+            return jsonify({'error': 'No assessment IDs provided'}), 400
+        
+        candidates = []
+        
+        for aid in assessment_ids:
+            try:
+                assessment = db.assessments.find_one({'_id': ObjectId(aid)})
+                if not assessment:
+                    continue
+                
+                submissions = list(db.submissions.find({'assessment_id': aid}))
+                
+                total_score = sum(s.get('score', 0) for s in submissions)
+                total_time = sum(s.get('time_spent_seconds', 0) or 0 for s in submissions)
+                solved = len(set(s.get('question_id') for s in submissions if s.get('status') == 'Accepted'))
+                total_questions = len(assessment.get('questions', []))
+                
+                candidates.append({
+                    'assessment_id': aid,
+                    'candidate_email': assessment['candidate_email'],
+                    'assessment_title': assessment['title'],
+                    'status': assessment['status'],
+                    'total_score': total_score,
+                    'total_time_seconds': total_time,
+                    'solved_questions': solved,
+                    'total_questions': total_questions,
+                    'completion_rate': round((solved / total_questions * 100) if total_questions > 0 else 0, 1),
+                    'avg_time_per_question': round(total_time / total_questions) if total_questions > 0 else 0,
+                    'submissions_count': len(submissions)
+                })
+            except Exception as e:
+                print(f"Error processing assessment {aid}: {e}")
+                continue
+        
+        candidates.sort(key=lambda x: (-x['total_score'], x['total_time_seconds']))
+        
+        for i, c in enumerate(candidates):
+            c['rank'] = i + 1
+        
+        return jsonify({
+            'candidates': candidates,
+            'comparison_generated_at': datetime.utcnow().isoformat()
+        })
+    except Exception as e:
+        print(f"Compare candidates error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/analytics/<recruiter_id>/detailed', methods=['GET'])
+def get_detailed_analytics(recruiter_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        assessments = list(db.assessments.find({'recruiter_id': recruiter_id}))
+        
+        total_assessments = len(assessments)
+        completed = sum(1 for a in assessments if a['status'] == 'completed')
+        pending = sum(1 for a in assessments if a['status'] == 'pending')
+        in_progress = sum(1 for a in assessments if a['status'] == 'in_progress')
+        
+        all_submissions = []
+        for a in assessments:
+            subs = list(db.submissions.find({'assessment_id': str(a['_id'])}))
+            all_submissions.extend(subs)
+        
+        total_submissions = len(all_submissions)
+        accepted = sum(1 for s in all_submissions if s.get('status') == 'Accepted')
+        wrong_answer = sum(1 for s in all_submissions if s.get('status') == 'Wrong Answer')
+        runtime_error = sum(1 for s in all_submissions if s.get('status') == 'Runtime Error')
+        
+        avg_score = 0
+        scores = [s.get('score', 0) for s in all_submissions if s.get('score')]
+        avg_score = sum(scores) / len(scores) if scores else 0
+        
+        avg_time = 0
+        times = [s.get('time_spent_seconds', 0) for s in all_submissions if s.get('time_spent_seconds')]
+        avg_time = sum(times) / len(times) if times else 0
+        
+        type_breakdown = {}
+        for s in all_submissions:
+            q_type = s.get('question_type', 'dsa')
+            if q_type not in type_breakdown:
+                type_breakdown[q_type] = {'total': 0, 'accepted': 0, 'total_time': 0, 'total_score': 0}
+            type_breakdown[q_type]['total'] += 1
+            type_breakdown[q_type]['total_time'] += s.get('time_spent_seconds', 0) or 0
+            type_breakdown[q_type]['total_score'] += s.get('score', 0) or 0
+            if s.get('status') == 'Accepted':
+                type_breakdown[q_type]['accepted'] += 1
+        
+        for t in type_breakdown:
+            if type_breakdown[t]['total'] > 0:
+                type_breakdown[t]['avg_time'] = round(type_breakdown[t]['total_time'] / type_breakdown[t]['total'], 1)
+                type_breakdown[t]['avg_score'] = round(type_breakdown[t]['total_score'] / type_breakdown[t]['total'], 1)
+                type_breakdown[t]['acceptance_rate'] = round(type_breakdown[t]['accepted'] / type_breakdown[t]['total'] * 100, 1)
+        
+        difficulty_breakdown = {}
+        for a in assessments:
+            for q in a.get('questions', []):
+                diff = q.get('difficulty', 'Medium')
+                if diff not in difficulty_breakdown:
+                    difficulty_breakdown[diff] = {'total': 0, 'solved': 0}
+                difficulty_breakdown[diff]['total'] += 1
+        
+        for s in all_submissions:
+            if s.get('status') == 'Accepted':
+                for a in assessments:
+                    if str(a['_id']) == s.get('assessment_id'):
+                        for q in a.get('questions', []):
+                            if q.get('question_id') == s.get('question_id'):
+                                diff = q.get('difficulty', 'Medium')
+                                if diff in difficulty_breakdown:
+                                    difficulty_breakdown[diff]['solved'] += 1
+                                break
+        
+        recent_assessments = []
+        for a in sorted(assessments, key=lambda x: x['created_at'], reverse=True)[:10]:
+            subs = [s for s in all_submissions if s.get('assessment_id') == str(a['_id'])]
+            score = sum(s.get('score', 0) for s in subs)
+            recent_assessments.append({
+                'id': str(a['_id']),
+                'title': a['title'],
+                'candidate_email': a['candidate_email'],
+                'status': a['status'],
+                'score': score,
+                'created_at': a['created_at'].isoformat() if isinstance(a['created_at'], datetime) else a['created_at']
+            })
+        
+        return jsonify({
+            'summary': {
+                'total_assessments': total_assessments,
+                'completed': completed,
+                'pending': pending,
+                'in_progress': in_progress,
+                'total_submissions': total_submissions,
+                'accepted_submissions': accepted,
+                'wrong_answer': wrong_answer,
+                'runtime_error': runtime_error,
+                'average_score': round(avg_score, 1),
+                'average_time_seconds': round(avg_time, 1)
+            },
+            'type_breakdown': type_breakdown,
+            'difficulty_breakdown': difficulty_breakdown,
+            'recent_assessments': recent_assessments
+        })
+    except Exception as e:
+        print(f"Get detailed analytics error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>/test-cases', methods=['GET'])
+def get_question_test_cases(question_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        question = db.questions.find_one({'_id': ObjectId(question_id)})
+        
+        if not question:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        test_cases = question.get('test_cases', [])
+        
+        visible_cases = [tc for tc in test_cases if not tc.get('is_hidden', False)]
+        hidden_count = len([tc for tc in test_cases if tc.get('is_hidden', False)])
+        
+        return jsonify({
+            'visible_test_cases': visible_cases,
+            'hidden_test_cases_count': hidden_count,
+            'total_test_cases': len(test_cases)
+        })
+    except Exception as e:
+        print(f"Get test cases error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>/test-cases', methods=['PUT'])
+def update_test_cases(question_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        data = request.json
+        test_cases = data.get('test_cases', [])
+        
+        result = db.questions.update_one(
+            {'_id': ObjectId(question_id)},
+            {'$set': {'test_cases': test_cases, 'updated_at': datetime.utcnow()}}
+        )
+        
+        if result.matched_count == 0:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Test cases updated'})
+    except Exception as e:
+        print(f"Update test cases error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/assessments/<assessment_id>/auto-submit', methods=['POST'])
+def auto_submit_assessment(assessment_id):
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        data = request.json
+        candidate_id = data.get('candidateId')
+        current_draft = data.get('currentDraft', {})
+        
+        if not candidate_id:
+            return jsonify({'error': 'Candidate ID required'}), 400
+        
+        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
+        if not assessment:
+            return jsonify({'error': 'Assessment not found'}), 404
+        
+        drafts = list(db.drafts.find({
+            'assessment_id': assessment_id,
+            'candidate_id': candidate_id
+        }))
+        
+        submitted_count = 0
+        for draft in drafts:
+            question_id = draft.get('question_id')
+            draft_data = draft.get('draft', {})
+            
+            existing = db.submissions.find_one({
+                'assessment_id': assessment_id,
+                'question_id': question_id,
+                'candidate_id': candidate_id
+            })
+            
+            if not existing and draft_data:
+                submission_doc = {
+                    'assessment_id': assessment_id,
+                    'question_id': question_id,
+                    'candidate_id': candidate_id,
+                    'question_type': draft_data.get('type', 'dsa'),
+                    'code': draft_data.get('code', ''),
+                    'language': draft_data.get('language', ''),
+                    'selected_option': draft_data.get('selectedOption', ''),
+                    'query': draft_data.get('query', ''),
+                    'status': 'Auto-Submitted',
+                    'score': 0,
+                    'time_spent_seconds': 0,
+                    'attempts': 1,
+                    'submitted_at': datetime.utcnow()
+                }
+                db.submissions.insert_one(submission_doc)
+                submitted_count += 1
+        
+        db.assessments.update_one(
+            {'_id': ObjectId(assessment_id)},
+            {'$set': {'status': 'completed', 'completed_at': datetime.utcnow()}}
+        )
+        
+        return jsonify({
+            'success': True,
+            'message': f'Assessment auto-submitted. {submitted_count} drafts converted to submissions.',
+            'submitted_count': submitted_count
+        })
+    except Exception as e:
+        print(f"Auto-submit error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/library-packages', methods=['GET'])
+def get_library_packages():
+    packages = {
+        'python': [
+            {'name': 'pandas', 'description': 'Data manipulation and analysis'},
+            {'name': 'numpy', 'description': 'Numerical computing'},
+            {'name': 'scikit-learn', 'description': 'Machine learning'},
+            {'name': 'scipy', 'description': 'Scientific computing'},
+            {'name': 'matplotlib', 'description': 'Data visualization'},
+            {'name': 'seaborn', 'description': 'Statistical data visualization'},
+            {'name': 'tensorflow', 'description': 'Deep learning'},
+            {'name': 'pytorch', 'description': 'Deep learning'},
+            {'name': 'xgboost', 'description': 'Gradient boosting'},
+            {'name': 'flask', 'description': 'Web framework'},
+            {'name': 'requests', 'description': 'HTTP library'},
+            {'name': 'openai', 'description': 'OpenAI API'},
+            {'name': 'langchain', 'description': 'LLM framework'}
+        ],
+        'javascript': [
+            {'name': 'express', 'description': 'Web framework'},
+            {'name': 'axios', 'description': 'HTTP client'},
+            {'name': 'lodash', 'description': 'Utility library'},
+            {'name': 'react', 'description': 'UI library'},
+            {'name': 'openai', 'description': 'OpenAI API'},
+            {'name': 'mongoose', 'description': 'MongoDB ODM'}
+        ]
+    }
+    
+    language = request.args.get('language', 'python')
+    return jsonify(packages.get(language, []))
+
 @app.route('/api/problems', methods=['GET'])
 def get_problems():
     global problems_cache

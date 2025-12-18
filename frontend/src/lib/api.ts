@@ -28,7 +28,7 @@ export interface Problem {
   hints?: string[];
 }
 
-export type QuestionType = 'dsa' | 'sql' | 'mcq' | 'data_science' | 'backend' | 'frontend';
+export type QuestionType = 'dsa' | 'sql' | 'mcq' | 'data_science' | 'backend' | 'frontend' | 'agent';
 
 export interface Question {
   id: string;
@@ -539,5 +539,181 @@ export async function getAnalytics(recruiterId: string): Promise<any> {
     return await response.json();
   } catch (error) {
     return null;
+  }
+}
+
+export async function getDetailedAnalytics(recruiterId: string): Promise<any> {
+  try {
+    const response = await fetch(`${API_BASE}/api/analytics/${recruiterId}/detailed`);
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+export interface Dataset {
+  id: string;
+  name: string;
+  file_type: string;
+  description: string;
+  size_bytes: number;
+  created_at: string;
+  content?: string;
+}
+
+export async function uploadDataset(data: {
+  name: string;
+  content: string;
+  file_type: string;
+  description: string;
+  created_by: string;
+}): Promise<{id?: string; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/datasets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to upload dataset' };
+  }
+}
+
+export async function getDatasets(createdBy?: string): Promise<Dataset[]> {
+  try {
+    let url = `${API_BASE}/api/datasets`;
+    if (createdBy) url += `?created_by=${createdBy}`;
+    const response = await fetch(url);
+    return await response.json();
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function getDataset(id: string): Promise<Dataset | null> {
+  try {
+    const response = await fetch(`${API_BASE}/api/datasets/${id}`);
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+export async function deleteDataset(id: string): Promise<{success?: boolean; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/datasets/${id}`, {
+      method: 'DELETE'
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to delete dataset' };
+  }
+}
+
+export interface SubmissionHistory {
+  id: string;
+  assessment_id: string;
+  assessment_title: string;
+  question_id: string;
+  question_type: QuestionType;
+  code: string;
+  language: string;
+  query: string;
+  selected_option: string;
+  status: string;
+  score: number;
+  time_spent_seconds: number;
+  attempts: number;
+  submitted_at: string;
+}
+
+export async function getSubmissionHistory(candidateId: string, params?: {
+  limit?: number;
+  skip?: number;
+}): Promise<{submissions: SubmissionHistory[]; total: number; has_more: boolean}> {
+  try {
+    let url = `${API_BASE}/api/submissions/history/${candidateId}`;
+    const queryParams = new URLSearchParams();
+    if (params?.limit) queryParams.append('limit', params.limit.toString());
+    if (params?.skip) queryParams.append('skip', params.skip.toString());
+    if (queryParams.toString()) url += `?${queryParams.toString()}`;
+    
+    const response = await fetch(url);
+    return await response.json();
+  } catch (error) {
+    return { submissions: [], total: 0, has_more: false };
+  }
+}
+
+export interface CandidateComparison {
+  assessment_id: string;
+  candidate_email: string;
+  assessment_title: string;
+  status: string;
+  total_score: number;
+  total_time_seconds: number;
+  solved_questions: number;
+  total_questions: number;
+  completion_rate: number;
+  avg_time_per_question: number;
+  submissions_count: number;
+  rank: number;
+}
+
+export async function compareCandidates(assessmentIds: string[]): Promise<{candidates: CandidateComparison[]; comparison_generated_at: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/candidates/compare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assessment_ids: assessmentIds })
+    });
+    return await response.json();
+  } catch (error) {
+    return { candidates: [], comparison_generated_at: '' };
+  }
+}
+
+export async function getQuestionTestCases(questionId: string): Promise<any> {
+  try {
+    const response = await fetch(`${API_BASE}/api/questions/${questionId}/test-cases`);
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+export async function updateQuestionTestCases(questionId: string, testCases: any[]): Promise<{success?: boolean; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/questions/${questionId}/test-cases`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ test_cases: testCases })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to update test cases' };
+  }
+}
+
+export async function autoSubmitAssessment(assessmentId: string, candidateId: string, currentDraft?: any): Promise<{success?: boolean; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/assessments/${assessmentId}/auto-submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidateId, currentDraft })
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to auto-submit assessment' };
+  }
+}
+
+export async function getLibraryPackages(language: string): Promise<{name: string; description: string}[]> {
+  try {
+    const response = await fetch(`${API_BASE}/api/library-packages?language=${language}`);
+    return await response.json();
+  } catch (error) {
+    return [];
   }
 }
