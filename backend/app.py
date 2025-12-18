@@ -95,9 +95,20 @@ SAMPLE_PROBLEMS = [
     {'id': 'binary-search', 'title': 'Binary Search', 'difficulty': 'Easy', 'description': '', 'examples': [], 'constraints': [], 'topicTags': ['Array', 'Binary Search'], 'acRate': 58.1, 'frontendQuestionId': '704', 'paidOnly': False},
 ]
 
+def require_db():
+    """Helper to check if DB is available and return error response if not"""
+    db = get_db()
+    if db is None:
+        return None, jsonify({'error': 'Database not available'}), 503
+    return db, None, None
+
 @app.route('/api/auth/register', methods=['POST'])
 def register():
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         email = data.get('email', '').strip().lower()
         password = data.get('password', '')
@@ -111,8 +122,6 @@ def register():
             return jsonify({'error': 'Invalid role'}), 400
         
         password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-        
-        db = get_db()
         
         if db.users.find_one({'email': email}):
             return jsonify({'error': 'Email already registered'}), 400
@@ -141,6 +150,10 @@ def register():
 @app.route('/api/auth/login', methods=['POST'])
 def login():
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         email = data.get('email', '').strip().lower()
         password = data.get('password', '')
@@ -148,7 +161,6 @@ def login():
         if not email or not password:
             return jsonify({'error': 'Email and password are required'}), 400
         
-        db = get_db()
         user = db.users.find_one({'email': email})
         
         if not user:
@@ -172,7 +184,9 @@ def login():
 @app.route('/api/questions', methods=['GET'])
 def get_questions():
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
         
         query = {}
         q_type = request.args.get('type')
@@ -199,14 +213,16 @@ def get_questions():
 @app.route('/api/questions', methods=['POST'])
 def create_question():
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         
         required = ['type', 'title', 'description', 'difficulty']
         for field in required:
             if not data.get(field):
                 return jsonify({'error': f'{field} is required'}), 400
-        
-        db = get_db()
         
         question_doc = {
             'type': data['type'],
@@ -237,7 +253,10 @@ def create_question():
 @app.route('/api/questions/<question_id>', methods=['GET'])
 def get_question(question_id):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         question = db.questions.find_one({'_id': ObjectId(question_id)})
         
         if not question:
@@ -251,8 +270,11 @@ def get_question(question_id):
 @app.route('/api/questions/<question_id>', methods=['PUT'])
 def update_question(question_id):
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
-        db = get_db()
         
         update_fields = {}
         allowed = ['type', 'title', 'description', 'difficulty', 'category', 'tags', 
@@ -284,7 +306,10 @@ def update_question(question_id):
 @app.route('/api/questions/<question_id>', methods=['DELETE'])
 def delete_question(question_id):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         result = db.questions.delete_one({'_id': ObjectId(question_id)})
         
         if result.deleted_count == 0:
@@ -298,6 +323,10 @@ def delete_question(question_id):
 @app.route('/api/assessments', methods=['POST'])
 def create_assessment():
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         recruiter_id = data.get('recruiterId')
         title = data.get('title', '').strip()
@@ -307,8 +336,6 @@ def create_assessment():
         
         if not recruiter_id or not title or not candidate_email or not questions:
             return jsonify({'error': 'Missing required fields'}), 400
-        
-        db = get_db()
         
         assessment_doc = {
             'title': title,
@@ -338,14 +365,16 @@ def create_assessment():
 @app.route('/api/assessments/recruiter/<recruiter_id>', methods=['GET'])
 def get_recruiter_assessments(recruiter_id):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
         
         assessments = list(db.assessments.find({'recruiter_id': recruiter_id}))
         
         result = []
         for a in assessments:
             submissions = list(db.submissions.find({'assessment_id': str(a['_id'])}))
-            accepted_problems = set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted')
+            answered = set(s.get('question_id', s.get('problem_id')) for s in submissions if s.get('status') in ['Accepted', 'Submitted'])
             
             result.append({
                 'id': str(a['_id']),
@@ -354,7 +383,7 @@ def get_recruiter_assessments(recruiter_id):
                 'status': a['status'],
                 'created_at': a['created_at'].isoformat() if isinstance(a['created_at'], datetime) else a['created_at'],
                 'question_count': len(a.get('questions', [])),
-                'completed_count': len(accepted_problems)
+                'completed_count': len(answered)
             })
         
         return jsonify(result)
@@ -365,7 +394,9 @@ def get_recruiter_assessments(recruiter_id):
 @app.route('/api/assessments/candidate/<email>', methods=['GET'])
 def get_candidate_assessments(email):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
         
         assessments = list(db.assessments.find({'candidate_email': {'$regex': f'^{email}$', '$options': 'i'}}))
         
@@ -395,7 +426,9 @@ def get_candidate_assessments(email):
 @app.route('/api/assessments/<assessment_id>', methods=['GET'])
 def get_assessment(assessment_id):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
         
         assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
         
@@ -453,6 +486,10 @@ def evaluate_answer(question_type, answer, question_data=None):
 @app.route('/api/assessments/<assessment_id>/submit', methods=['POST'])
 def submit_solution(assessment_id):
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         question_id = data.get('questionId')
         candidate_id = data.get('candidateId')
@@ -463,8 +500,6 @@ def submit_solution(assessment_id):
         
         if not question_id or not candidate_id:
             return jsonify({'error': 'Missing required fields'}), 400
-        
-        db = get_db()
         
         assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
         if not assessment:
@@ -530,6 +565,10 @@ def submit_solution(assessment_id):
 @app.route('/api/assessments/<assessment_id>/draft', methods=['POST'])
 def save_draft(assessment_id):
     try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
         data = request.json
         question_id = data.get('questionId')
         candidate_id = data.get('candidateId')
@@ -537,8 +576,6 @@ def save_draft(assessment_id):
         
         if not question_id or not candidate_id:
             return jsonify({'error': 'Missing required fields'}), 400
-        
-        db = get_db()
         
         db.drafts.update_one(
             {'assessment_id': assessment_id, 'question_id': question_id, 'candidate_id': candidate_id},
@@ -557,7 +594,9 @@ def save_draft(assessment_id):
 @app.route('/api/analytics/<recruiter_id>', methods=['GET'])
 def get_analytics(recruiter_id):
     try:
-        db = get_db()
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
         
         assessments = list(db.assessments.find({'recruiter_id': recruiter_id}))
         
@@ -604,6 +643,8 @@ def get_analytics(recruiter_id):
 
 def build_candidate_report(assessment_id):
     db = get_db()
+    if db is None:
+        return None
     
     assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
     
