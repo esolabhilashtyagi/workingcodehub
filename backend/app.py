@@ -17,12 +17,21 @@ print(f"✓ Static folder: {STATIC_FOLDER}, exists: {os.path.exists(STATIC_FOLDE
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 LEETCODE_API_URL = os.getenv('LEETCODE_API_URL', 'https://alfa-leetcode-api.onrender.com')
-PISTON_API_URL = 'https://emkc.org/api/v2/piston'
+PISTON_API_URL = os.getenv('PISTON_API_URL', 'https://emkc.org/api/v2/piston')
 MONGODB_URI = os.getenv('MONGODB_URI')
+SQL_EXECUTION_API_URL = os.getenv('SQL_EXECUTION_API_URL')
+DS_EXECUTION_API_URL = os.getenv('DS_EXECUTION_API_URL')
+DATASET_STORAGE_API_URL = os.getenv('DATASET_STORAGE_API_URL')
 
 print(f"✓ LeetCode API URL: {LEETCODE_API_URL}")
 print(f"✓ Piston Code Execution API: {PISTON_API_URL}")
 print(f"✓ MongoDB connected: {bool(MONGODB_URI)}")
+if SQL_EXECUTION_API_URL:
+    print(f"✓ SQL Execution API: {SQL_EXECUTION_API_URL}")
+if DS_EXECUTION_API_URL:
+    print(f"✓ Data Science Execution API: {DS_EXECUTION_API_URL}")
+if DATASET_STORAGE_API_URL:
+    print(f"✓ Dataset Storage API: {DATASET_STORAGE_API_URL}")
 
 mongo_client = None
 db = None
