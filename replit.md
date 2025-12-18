@@ -1,44 +1,58 @@
-# CodeDuel - Competitive Programming Platform
+# SkillDuel - Unified Tech Hiring Assessment Platform
 
 ## Overview
 
-CodeDuel is a full-stack competitive programming platform that allows users to browse LeetCode-style problems, write code solutions, and execute them in real-time. The platform uses a clean separation between frontend (React/TypeScript) and backend (Python/Flask) that can run independently.
+SkillDuel is a real-world hiring assessment platform similar to LeetCode but designed to evaluate candidates for ALL tech roles in one place (DSA, SQL, Data Science, ML, Backend, Frontend). The platform uses a clean separation between frontend (React/TypeScript) and backend (Python/Flask) with MongoDB for data persistence.
 
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
 
+## Target Users
+
+- **Recruiters**: Create and assign assessments with multiple question types
+- **Hiring Managers**: View standardized scoring, analytics, and comparison dashboards
+- **Candidates**: Take assessments in a familiar LeetCode-like experience
+
 ## Project Structure
 
 ```
-codeduel/
-├── frontend/          # React + TypeScript + Vite frontend (standalone)
+skillduel/
+├── frontend/          # React + TypeScript + Vite frontend
 │   ├── src/
 │   │   ├── components/  # UI components (shadcn/ui)
 │   │   ├── pages/       # Page components
 │   │   ├── lib/         # Utilities and API client
 │   │   └── hooks/       # Custom React hooks
-│   ├── .env             # Environment variables
 │   ├── package.json     # Frontend dependencies
 │   └── vite.config.ts   # Vite configuration
 │
-├── backend/           # Python Flask API backend (standalone)
+├── backend/           # Python Flask API backend
 │   ├── app.py         # Main Flask application
-│   ├── .env           # Environment variables
 │   └── requirements.txt # Python dependencies
 │
-└── README.md          # Setup instructions for VS Code
+└── README.md          # Setup instructions
 ```
+
+## Question Types Supported
+
+1. **DSA Coding Problems**: Algorithm challenges with test cases
+2. **SQL Queries**: Database query challenges with isolated environments
+3. **MCQ (Multiple Choice)**: Knowledge-based questions with options
+4. **Data Science/ML**: Python-based challenges with datasets
+5. **Backend Tasks**: API development challenges
+6. **Frontend Tasks**: UI component challenges
 
 ## Running the Application
 
-### For VS Code / Local Development
+### For Replit
+The application runs automatically via the `Start application` workflow.
+
+### For Local Development
 
 1. **Backend** (Terminal 1):
    ```bash
    cd backend
-   python -m venv venv
-   source venv/bin/activate  # Windows: venv\Scripts\activate
    pip install -r requirements.txt
    python app.py
    ```
@@ -50,7 +64,7 @@ codeduel/
    npm install
    npm run dev
    ```
-   Frontend runs on: http://localhost:5173
+   Frontend runs on: http://localhost:5000
 
 ## System Architecture
 
@@ -69,8 +83,8 @@ codeduel/
 **Key Pages:**
 - Problem List: Browse and filter coding problems
 - Problem Solve: Split-panel interface with problem description and code editor
-- Leaderboard: User statistics and rankings
-- Contest: Upcoming and active coding contests
+- Recruiter Dashboard: Create assessments, view reports, analytics
+- Candidate Dashboard: Take assessments, view progress
 - Auth: Login/registration flows
 
 ### Backend Architecture
@@ -78,51 +92,56 @@ codeduel/
 **Technology Stack:**
 - **Framework**: Flask with Flask-CORS
 - **Language**: Python 3.9+
+- **Database**: MongoDB
 
 **API Endpoints:**
 - `/api/health`: Health check
 - `/api/problems`: List problems with filtering
 - `/api/problems/:id`: Get problem details
-- `/api/daily`: Daily challenge problem
-- `/api/contests`: List contests
-- `/api/user/:username`: User profile
+- `/api/questions`: Question bank management (CRUD)
 - `/api/run`: Run code
-- `/api/submit`: Submit and execute code
+- `/api/execute`: Submit and execute code
 - `/api/auth/register`: Register new user
 - `/api/auth/login`: User login
 - `/api/assessments`: Create assessment (POST)
 - `/api/assessments/:id`: Get assessment details
 - `/api/assessments/:id/submit`: Submit solution for assessment
-- `/api/assessments/:id/report`: Get candidate report (JSON)
-- `/api/assessments/:id/report/download`: Download candidate report as JSON file
-- `/api/assessments/recruiter/:id`: Get assessments for recruiter
-- `/api/assessments/candidate/:email`: Get assessments for candidate
+- `/api/assessments/:id/report`: Get candidate report
 
 **Code Execution:**
-Uses Piston API for free, secure code execution in multiple languages:
+Uses Piston API for secure code execution in multiple languages:
 - Python 3, JavaScript, C++, Java, C, Go, Rust, TypeScript
 
 ## Environment Variables
 
-### Backend (.env)
-| Variable | Default | Description |
-|----------|---------|-------------|
-| BACKEND_PORT | 8000 | Port for the backend server |
-| LEETCODE_API_URL | https://alfa-leetcode-api.onrender.com | LeetCode API endpoint |
+| Variable | Description |
+|----------|-------------|
+| MONGODB_URI | MongoDB connection string |
+| BACKEND_PORT | Port for the backend server (default: 8000) |
+| VITE_API_BASE_URL | Backend API URL for frontend |
 
-### Frontend (.env)
-| Variable | Default | Description |
-|----------|---------|-------------|
-| VITE_API_BASE_URL | http://localhost:8000 | Backend API URL |
+## Features
+
+### Recruiter Features
+- Challenge bank with question types (DSA, SQL, MCQ, Data Science)
+- Assessment builder combining multiple question types
+- Time limits per question or total assessment
+- Analytics dashboard with scores and metrics
+- Candidate comparison and ranking
+- Export reports as JSON
+
+### Candidate Features
+- Unified Monaco IDE with syntax highlighting
+- Timer with server-side tracking
+- Auto-save drafts
+- Test case preview
+- Submission history
 
 ## External Dependencies
-
-### Third-Party APIs
-
-**LeetCode API** (`alfa-leetcode-api`):
-- Purpose: Fetch coding problems, user profiles, contest data
-- Base URL: https://alfa-leetcode-api.onrender.com
 
 **Piston API**:
 - Purpose: Free, secure code execution in multiple languages
 - Base URL: https://emkc.org/api/v2/piston
+
+**MongoDB**:
+- Purpose: Data persistence for users, questions, assessments, submissions

@@ -33,7 +33,7 @@ def get_db():
         return None
     if db is None:
         mongo_client = MongoClient(MONGODB_URI)
-        db = mongo_client.codeduel
+        db = mongo_client.skillduel
     return db
 
 def serialize_doc(doc):
