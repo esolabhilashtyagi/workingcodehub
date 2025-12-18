@@ -93,7 +93,8 @@ export interface ExecutionResult {
   total_tests?: number;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+// Use relative URLs so they work on any origin
+const API_BASE = "";
 
 async function fetchWithRetry(
   url: string,
@@ -103,7 +104,13 @@ async function fetchWithRetry(
 ): Promise<Response> {
   for (let i = 0; i < retries; i++) {
     try {
-      const response = await fetch(url, options);
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options?.headers || {})
+        }
+      });
       if (response.ok || response.status === 404) {
         return response;
       }
