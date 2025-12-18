@@ -169,6 +169,132 @@ def login():
         print(f"Login error: {e}")
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/questions', methods=['GET'])
+def get_questions():
+    try:
+        db = get_db()
+        
+        query = {}
+        q_type = request.args.get('type')
+        difficulty = request.args.get('difficulty')
+        category = request.args.get('category')
+        created_by = request.args.get('created_by')
+        
+        if q_type:
+            query['type'] = q_type
+        if difficulty:
+            query['difficulty'] = difficulty
+        if category:
+            query['category'] = category
+        if created_by:
+            query['created_by'] = created_by
+        
+        questions = list(db.questions.find(query))
+        
+        return jsonify([serialize_doc(q) for q in questions])
+    except Exception as e:
+        print(f"Get questions error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions', methods=['POST'])
+def create_question():
+    try:
+        data = request.json
+        
+        required = ['type', 'title', 'description', 'difficulty']
+        for field in required:
+            if not data.get(field):
+                return jsonify({'error': f'{field} is required'}), 400
+        
+        db = get_db()
+        
+        question_doc = {
+            'type': data['type'],
+            'title': data['title'],
+            'description': data['description'],
+            'difficulty': data['difficulty'],
+            'category': data.get('category', ''),
+            'tags': data.get('tags', []),
+            'time_limit_minutes': data.get('time_limit_minutes', 30),
+            'points': data.get('points', 100),
+            'test_cases': data.get('test_cases', []),
+            'mcq_options': data.get('mcq_options', []),
+            'correct_answer': data.get('correct_answer', ''),
+            'starter_code': data.get('starter_code', {}),
+            'expected_output': data.get('expected_output', ''),
+            'dataset_url': data.get('dataset_url', ''),
+            'created_by': data.get('created_by', ''),
+            'created_at': datetime.utcnow()
+        }
+        
+        result = db.questions.insert_one(question_doc)
+        
+        return jsonify({'id': str(result.inserted_id), 'message': 'Question created'}), 201
+    except Exception as e:
+        print(f"Create question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>', methods=['GET'])
+def get_question(question_id):
+    try:
+        db = get_db()
+        question = db.questions.find_one({'_id': ObjectId(question_id)})
+        
+        if not question:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        return jsonify(serialize_doc(question))
+    except Exception as e:
+        print(f"Get question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>', methods=['PUT'])
+def update_question(question_id):
+    try:
+        data = request.json
+        db = get_db()
+        
+        update_fields = {}
+        allowed = ['type', 'title', 'description', 'difficulty', 'category', 'tags', 
+                   'time_limit_minutes', 'points', 'test_cases', 'mcq_options', 
+                   'correct_answer', 'starter_code', 'expected_output', 'dataset_url']
+        
+        for field in allowed:
+            if field in data:
+                update_fields[field] = data[field]
+        
+        if not update_fields:
+            return jsonify({'error': 'No fields to update'}), 400
+        
+        update_fields['updated_at'] = datetime.utcnow()
+        
+        result = db.questions.update_one(
+            {'_id': ObjectId(question_id)},
+            {'$set': update_fields}
+        )
+        
+        if result.matched_count == 0:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Question updated'})
+    except Exception as e:
+        print(f"Update question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>', methods=['DELETE'])
+def delete_question(question_id):
+    try:
+        db = get_db()
+        result = db.questions.delete_one({'_id': ObjectId(question_id)})
+        
+        if result.deleted_count == 0:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Question deleted'})
+    except Exception as e:
+        print(f"Delete question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/assessments', methods=['POST'])
 def create_assessment():
     try:
@@ -177,6 +303,7 @@ def create_assessment():
         title = data.get('title', '').strip()
         candidate_email = data.get('candidateEmail', '').strip().lower()
         questions = data.get('questions', [])
+        time_limit_minutes = data.get('timeLimitMinutes')
         
         if not recruiter_id or not title or not candidate_email or not questions:
             return jsonify({'error': 'Missing required fields'}), 400
@@ -188,12 +315,15 @@ def create_assessment():
             'recruiter_id': recruiter_id,
             'candidate_email': candidate_email,
             'status': 'pending',
+            'time_limit_minutes': time_limit_minutes,
             'created_at': datetime.utcnow(),
             'questions': [
                 {
-                    'problem_id': q['id'],
-                    'problem_title': q['title'],
-                    'difficulty': q['difficulty']
+                    'question_id': q.get('id', ''),
+                    'question_type': q.get('type', 'dsa'),
+                    'title': q.get('title', ''),
+                    'difficulty': q.get('difficulty', 'Medium'),
+                    'points': q.get('points', 100)
                 } for q in questions
             ]
         }
@@ -280,15 +410,19 @@ def get_assessment(assessment_id):
             'recruiter_id': assessment['recruiter_id'],
             'candidate_email': assessment['candidate_email'],
             'status': assessment['status'],
+            'time_limit_minutes': assessment.get('time_limit_minutes'),
             'created_at': assessment['created_at'].isoformat() if isinstance(assessment['created_at'], datetime) else assessment['created_at'],
             'questions': assessment.get('questions', []),
             'submissions': [{
                 'id': str(s['_id']),
-                'problem_id': s['problem_id'],
+                'question_id': s.get('question_id', s.get('problem_id')),
                 'candidate_id': s['candidate_id'],
-                'code': s['code'],
-                'language': s['language'],
+                'code': s.get('code', ''),
+                'language': s.get('language', ''),
+                'selected_option': s.get('selected_option', ''),
+                'query': s.get('query', ''),
                 'status': s['status'],
+                'score': s.get('score', 0),
                 'time_spent_seconds': s.get('time_spent_seconds', 0),
                 'attempts': s.get('attempts', 1),
                 'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
@@ -300,35 +434,75 @@ def get_assessment(assessment_id):
         print(f"Get assessment error: {e}")
         return jsonify({'error': str(e)}), 500
 
+def evaluate_answer(question_type, answer, question_data=None):
+    """Auto-evaluate answers based on question type"""
+    if question_type == 'mcq':
+        if question_data and question_data.get('correct_answer'):
+            is_correct = answer.get('selectedOption') == question_data['correct_answer']
+            return 'Accepted' if is_correct else 'Wrong Answer', question_data.get('points', 100) if is_correct else 0
+        return 'Submitted', 0
+    
+    elif question_type == 'sql':
+        return 'Submitted', 0
+    
+    elif question_type in ['dsa', 'data_science', 'backend', 'frontend']:
+        return 'Submitted', 0
+    
+    return 'Submitted', 0
+
 @app.route('/api/assessments/<assessment_id>/submit', methods=['POST'])
 def submit_solution(assessment_id):
     try:
         data = request.json
-        problem_id = data.get('problemId')
+        question_id = data.get('questionId')
         candidate_id = data.get('candidateId')
-        code = data.get('code', '')
-        language = data.get('language', 'python')
-        status = data.get('status', 'Submitted')
+        answer = data.get('answer', {})
         time_spent = data.get('timeSpent', 0)
         
-        if not problem_id or not candidate_id or not code:
+        question_type = answer.get('type', 'dsa')
+        
+        if not question_id or not candidate_id:
             return jsonify({'error': 'Missing required fields'}), 400
         
         db = get_db()
         
+        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
+        if not assessment:
+            return jsonify({'error': 'Assessment not found'}), 404
+        
+        question_data = None
+        for q in assessment.get('questions', []):
+            if q.get('question_id') == question_id:
+                question_data = q
+                break
+        
+        if question_type in ['mcq'] and question_data:
+            try:
+                full_question = db.questions.find_one({'_id': ObjectId(question_id)})
+                if full_question:
+                    question_data = {**question_data, **full_question}
+            except:
+                pass
+        
+        status, score = evaluate_answer(question_type, answer, question_data)
+        
         existing = db.submissions.find_one(
-            {'assessment_id': assessment_id, 'problem_id': problem_id, 'candidate_id': candidate_id},
+            {'assessment_id': assessment_id, 'question_id': question_id, 'candidate_id': candidate_id},
             sort=[('_id', -1)]
         )
         attempts = (existing.get('attempts', 0) + 1) if existing else 1
         
         submission_doc = {
             'assessment_id': assessment_id,
-            'problem_id': problem_id,
+            'question_id': question_id,
             'candidate_id': candidate_id,
-            'code': code,
-            'language': language,
+            'question_type': question_type,
+            'code': answer.get('code', ''),
+            'language': answer.get('language', ''),
+            'selected_option': answer.get('selectedOption', ''),
+            'query': answer.get('query', ''),
             'status': status,
+            'score': score,
             'time_spent_seconds': time_spent,
             'attempts': attempts,
             'submitted_at': datetime.utcnow()
@@ -336,18 +510,96 @@ def submit_solution(assessment_id):
         
         result = db.submissions.insert_one(submission_doc)
         
-        assessment = db.assessments.find_one({'_id': ObjectId(assessment_id)})
-        if assessment:
-            total_questions = len(assessment.get('questions', []))
-            submissions = list(db.submissions.find({'assessment_id': assessment_id, 'status': 'Accepted'}))
-            solved_problems = len(set(s['problem_id'] for s in submissions))
-            
-            new_status = 'completed' if solved_problems >= total_questions else 'in_progress'
-            db.assessments.update_one({'_id': ObjectId(assessment_id)}, {'$set': {'status': new_status}})
+        total_questions = len(assessment.get('questions', []))
+        all_submissions = list(db.submissions.find({'assessment_id': assessment_id}))
+        answered_questions = set(s.get('question_id', s.get('problem_id')) for s in all_submissions)
         
-        return jsonify({'id': str(result.inserted_id), 'message': 'Solution submitted'}), 201
+        new_status = 'completed' if len(answered_questions) >= total_questions else 'in_progress'
+        db.assessments.update_one({'_id': ObjectId(assessment_id)}, {'$set': {'status': new_status}})
+        
+        return jsonify({
+            'id': str(result.inserted_id), 
+            'status': status,
+            'score': score,
+            'message': 'Solution submitted'
+        }), 201
     except Exception as e:
         print(f"Submit solution error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/assessments/<assessment_id>/draft', methods=['POST'])
+def save_draft(assessment_id):
+    try:
+        data = request.json
+        question_id = data.get('questionId')
+        candidate_id = data.get('candidateId')
+        draft = data.get('draft', {})
+        
+        if not question_id or not candidate_id:
+            return jsonify({'error': 'Missing required fields'}), 400
+        
+        db = get_db()
+        
+        db.drafts.update_one(
+            {'assessment_id': assessment_id, 'question_id': question_id, 'candidate_id': candidate_id},
+            {'$set': {
+                'draft': draft,
+                'updated_at': datetime.utcnow()
+            }},
+            upsert=True
+        )
+        
+        return jsonify({'success': True, 'message': 'Draft saved'})
+    except Exception as e:
+        print(f"Save draft error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/analytics/<recruiter_id>', methods=['GET'])
+def get_analytics(recruiter_id):
+    try:
+        db = get_db()
+        
+        assessments = list(db.assessments.find({'recruiter_id': recruiter_id}))
+        
+        total_assessments = len(assessments)
+        completed = sum(1 for a in assessments if a['status'] == 'completed')
+        pending = sum(1 for a in assessments if a['status'] == 'pending')
+        in_progress = sum(1 for a in assessments if a['status'] == 'in_progress')
+        
+        all_submissions = []
+        for a in assessments:
+            subs = list(db.submissions.find({'assessment_id': str(a['_id'])}))
+            all_submissions.extend(subs)
+        
+        total_submissions = len(all_submissions)
+        accepted = sum(1 for s in all_submissions if s.get('status') == 'Accepted')
+        
+        avg_score = 0
+        if all_submissions:
+            scores = [s.get('score', 0) for s in all_submissions if s.get('score')]
+            avg_score = sum(scores) / len(scores) if scores else 0
+        
+        type_breakdown = {}
+        for s in all_submissions:
+            q_type = s.get('question_type', 'dsa')
+            if q_type not in type_breakdown:
+                type_breakdown[q_type] = {'total': 0, 'accepted': 0}
+            type_breakdown[q_type]['total'] += 1
+            if s.get('status') == 'Accepted':
+                type_breakdown[q_type]['accepted'] += 1
+        
+        return jsonify({
+            'total_assessments': total_assessments,
+            'completed': completed,
+            'pending': pending,
+            'in_progress': in_progress,
+            'total_submissions': total_submissions,
+            'accepted_submissions': accepted,
+            'average_score': round(avg_score, 1),
+            'type_breakdown': type_breakdown
+        })
+    except Exception as e:
+        print(f"Get analytics error: {e}")
         return jsonify({'error': str(e)}), 500
 
 def build_candidate_report(assessment_id):
@@ -371,32 +623,52 @@ def build_candidate_report(assessment_id):
     
     questions = assessment.get('questions', [])
     total_questions = len(questions)
-    solved_questions = len(set(s['problem_id'] for s in submissions if s.get('status') == 'Accepted'))
+    
+    answered_questions = set()
+    for s in submissions:
+        q_id = s.get('question_id', s.get('problem_id'))
+        if s.get('status') in ['Accepted', 'Submitted']:
+            answered_questions.add(q_id)
+    
+    solved_questions = len(set(
+        s.get('question_id', s.get('problem_id')) 
+        for s in submissions 
+        if s.get('status') == 'Accepted'
+    ))
     total_time = sum(s.get('time_spent_seconds', 0) or 0 for s in submissions)
     total_attempts = sum(s.get('attempts', 1) or 1 for s in submissions)
+    total_score = sum(s.get('score', 0) or 0 for s in submissions)
     
     question_stats = []
     for q in questions:
-        q_submissions = [s for s in submissions if s['problem_id'] == q['problem_id']]
+        q_id = q.get('question_id', q.get('problem_id', ''))
+        q_submissions = [s for s in submissions if s.get('question_id', s.get('problem_id')) == q_id]
         accepted = any(s.get('status') == 'Accepted' for s in q_submissions)
         q_time = sum(s.get('time_spent_seconds', 0) or 0 for s in q_submissions)
         q_attempts = len(q_submissions)
+        q_score = max((s.get('score', 0) for s in q_submissions), default=0)
         
         last_sub = None
         if q_submissions:
             last_sub = {
                 'id': str(q_submissions[0]['_id']),
                 'code': q_submissions[0].get('code', ''),
-                'language': q_submissions[0].get('language', 'python'),
+                'language': q_submissions[0].get('language', ''),
+                'selected_option': q_submissions[0].get('selected_option', ''),
+                'query': q_submissions[0].get('query', ''),
                 'status': q_submissions[0].get('status', ''),
+                'score': q_submissions[0].get('score', 0),
                 'time_spent_seconds': q_submissions[0].get('time_spent_seconds', 0)
             }
         
         question_stats.append({
-            'problem_id': q['problem_id'],
-            'problem_title': q['problem_title'],
-            'difficulty': q['difficulty'],
+            'question_id': q_id,
+            'title': q.get('title', q.get('problem_title', '')),
+            'type': q.get('question_type', 'dsa'),
+            'difficulty': q.get('difficulty', 'Medium'),
+            'points': q.get('points', 100),
             'solved': accepted,
+            'score': q_score,
             'time_spent_seconds': q_time,
             'attempts': q_attempts,
             'last_submission': last_sub
@@ -425,16 +697,21 @@ def build_candidate_report(assessment_id):
             'total_time_seconds': total_time,
             'total_time_formatted': f"{total_time // 60}m {total_time % 60}s",
             'total_attempts': total_attempts,
+            'total_score': total_score,
             'avg_time_per_question': round(total_time / total_questions) if total_questions > 0 else 0
         },
         'questions': question_stats,
         'submissions': [{
             'id': str(s['_id']),
-            'problem_id': s['problem_id'],
+            'question_id': s.get('question_id', s.get('problem_id')),
+            'question_type': s.get('question_type', 'dsa'),
             'candidate_id': s['candidate_id'],
-            'code': s['code'],
-            'language': s['language'],
+            'code': s.get('code', ''),
+            'language': s.get('language', ''),
+            'selected_option': s.get('selected_option', ''),
+            'query': s.get('query', ''),
             'status': s['status'],
+            'score': s.get('score', 0),
             'time_spent_seconds': s.get('time_spent_seconds', 0),
             'attempts': s.get('attempts', 1),
             'submitted_at': s['submitted_at'].isoformat() if isinstance(s.get('submitted_at'), datetime) else s.get('submitted_at')
@@ -901,7 +1178,7 @@ def serve_frontend():
     index_path = os.path.join(STATIC_FOLDER, 'index.html')
     if os.path.exists(index_path):
         return send_from_directory(STATIC_FOLDER, 'index.html')
-    return jsonify({'message': 'CodeDuel API', 'status': 'running'})
+    return jsonify({'message': 'SkillDuel API', 'status': 'running'})
 
 @app.route('/<path:path>')
 def serve_static(path):
@@ -919,5 +1196,6 @@ def serve_static(path):
     return jsonify({'error': 'Not found'}), 404
 
 if __name__ == '__main__':
-    print("🚀 Starting CodeDuel server on port 5000...")
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    port = int(os.getenv('PORT', 5000))
+    print(f"🚀 Starting SkillDuel server on port {port}...")
+    app.run(host='0.0.0.0', port=port, debug=True)
