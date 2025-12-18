@@ -1,0 +1,47 @@
+❌ WHAT'S MISSING (Not Implemented)
+RECRUITER FEATURES
+❌ Challenge Bank UI - Browse, create, upload questions by role/difficulty
+❌ Assessment Builder - Combine multiple question types into assessments
+❌ Dataset Uploader - Upload CSV/JSON files for DS questions
+❌ Library Whitelist Manager - Control which packages candidates can use per question
+❌ Analytics Dashboard - Scores, time metrics, code quality analysis
+❌ Candidate Comparison - Side-by-side scoring and ranking
+❌ Export Reports - PDF/Excel export functionality
+CANDIDATE FEATURES
+❌ Timer HUD - Countdown with server-side auto-submit
+❌ Auto-save Drafts - Periodic auto-saving of candidate code
+❌ Submission History - Review past attempts and code
+❌ Test Case Preview - Show sample inputs/outputs clearly
+❌ Library Install UI - One-click enable pandas, sklearn, Node packages
+❌ Dataset Browser - View/download CSV/JSON for data science questions
+EXECUTION & GRADING
+❌ Real SQL Isolation - Properly spin up isolated databases per question
+❌ Frontend Testing - Browser sandbox rendering for frontend tasks
+❌ Performance Analysis - Query execution plans, efficiency metrics
+❌ Advanced Grading - ML metrics validation, agent behavior analysis
+❌ Library Auto-Detection - Auto-install dependencies from imports
+❌ Test Case Management - Visible vs hidden test cases
+UI/UX POLISH
+❌ Assessment Taking Flow - Proper multi-question assessment experience
+❌ Results & Reporting - Detailed candidate reports with feedback
+❌ Search & Filter - Question bank filtering by role/difficulty/language
+❌ Pagination & Lists - Proper data table displays
+🎯 Priority Order to Complete MVP
+High Priority (Core platform functionality):
+
+Recruiter question creation flow
+Assessment builder
+Candidate submission & auto-grading pipeline
+Basic reporting
+Medium Priority (User experience):
+
+Timer & auto-submit
+Auto-save drafts
+Submission history
+Dataset browser
+Nice-to-Have (Analytics & polish):
+
+Analytics dashboard
+Candidate comparison
+PDF exports
+Performance metrics
