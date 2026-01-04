@@ -403,6 +403,53 @@ export async function deleteQuestion(id: string): Promise<{success?: boolean; er
   }
 }
 
+export interface SQLAIGenerateRequest {
+  prompt: string;
+  engine?: 'postgres' | 'mysql' | 'bigquery' | 'snowflake';
+  difficulty?: 'easy' | 'intermediate' | 'hard';
+  category?: string;
+  points?: number;
+  created_by?: string;
+}
+
+export interface SQLAIQuestion {
+  id: string;
+  question: Question;
+  message: string;
+}
+
+export async function generateSQLQuestion(data: SQLAIGenerateRequest): Promise<{id?: string; question?: Question; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/questions/generate-sql`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to generate SQL question' };
+  }
+}
+
+export interface SQLExplanation {
+  question_id: string;
+  sql_query: string;
+  explanation: any;
+  engine: string;
+}
+
+export async function explainSQLQuestion(questionId: string): Promise<{explanation?: SQLExplanation; error?: string}> {
+  try {
+    const response = await fetch(`${API_BASE}/api/questions/${questionId}/explain-sql`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: 'Failed to get SQL explanation' };
+  }
+}
+
 export async function createAssessment(data: {
   recruiterId: string;
   title: string;

@@ -24,6 +24,8 @@ DS_EXECUTION_API_URL = os.getenv('DS_EXECUTION_API_URL')
 DATASET_STORAGE_API_URL = os.getenv('DATASET_STORAGE_API_URL')
 AGENT_EXECUTION_API_URL = os.getenv('AGENT_EXECUTION_API_URL')
 BACKEND_EXECUTION_API_URL = os.getenv('BACKEND_EXECUTION_API_URL')
+SQLAI_API_KEY = os.getenv('SQLAI_API_KEY')
+SQLAI_API_URL = os.getenv('SQLAI_API_URL', 'https://api.sqlai.ai')
 
 print(f"✓ LeetCode API URL: {LEETCODE_API_URL}")
 print(f"✓ Piston Code Execution API: {PISTON_API_URL}")
@@ -38,6 +40,10 @@ if AGENT_EXECUTION_API_URL:
     print(f"✓ Agent/Chatbot Execution API: {AGENT_EXECUTION_API_URL}")
 if BACKEND_EXECUTION_API_URL:
     print(f"✓ Backend Execution API: {BACKEND_EXECUTION_API_URL}")
+if SQLAI_API_KEY:
+    print(f"✓ SQLAI.ai API: Configured")
+else:
+    print(f"⚠️  SQLAI.ai API: Not configured (add SQLAI_API_KEY to .env)")
 
 mongo_client = None
 db = None
@@ -65,7 +71,7 @@ def serialize_doc(doc):
 if MONGODB_URI:
     try:
         test_db = get_db()
-        if test_db:
+        if test_db is not None:
             test_db.users.create_index('email', unique=True)
             print("✓ MongoDB collections initialized")
     except Exception as e:
@@ -335,6 +341,107 @@ def delete_question(question_id):
         print(f"Delete question error: {e}")
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/questions/generate-sql', methods=['POST'])
+def generate_sql_question():
+    """Generate SQL question using SQLAI.ai and create it in database"""
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        data = request.json
+        
+        # Required fields
+        prompt = data.get('prompt', '')
+        engine = data.get('engine', 'postgres')
+        difficulty = data.get('difficulty', 'intermediate')
+        category = data.get('category', 'SQL')
+        points = data.get('points', 100)
+        created_by = data.get('created_by', 'system')
+        
+        if not prompt:
+            return jsonify({'error': 'Prompt is required'}), 400
+        
+        # Generate question using SQLAI
+        question_result, error = generate_sql_question_with_sqlai(prompt, engine, difficulty)
+        if error:
+            return jsonify({'error': f'Failed to generate question: {error}'}), 500
+        
+        # Generate correct SQL solution
+        question_text = question_result.get('question', '')
+        solution_result, error = generate_sql_solution_with_sqlai(question_text, engine)
+        if error:
+            return jsonify({'error': f'Failed to generate solution: {error}'}), 500
+        
+        # Create question document
+        question_doc = {
+            'type': 'sql',
+            'title': question_result.get('title', f'SQL Question - {difficulty.title()}'),
+            'description': question_text,
+            'difficulty': difficulty,
+            'category': category,
+            'tags': ['sql', engine, difficulty],
+            'time_limit_minutes': 30,
+            'points': points,
+            'expected_output': solution_result.get('sql', ''),
+            'correct_sql': solution_result.get('sql', ''),  # Store the correct SQL
+            'sql_engine': engine,
+            'sqlai_generated': True,
+            'sqlai_prompt': prompt,
+            'created_by': created_by,
+            'created_at': datetime.utcnow()
+        }
+        
+        result = db.questions.insert_one(question_doc)
+        
+        return jsonify({
+            'id': str(result.inserted_id),
+            'question': question_doc,
+            'message': 'SQL question generated and created successfully'
+        }), 201
+        
+    except Exception as e:
+        print(f"Generate SQL question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/questions/<question_id>/explain-sql', methods=['POST'])
+def explain_sql_question(question_id):
+    """Get SQL explanation for a question's correct answer"""
+    try:
+        db, err_response, err_code = require_db()
+        if err_response:
+            return err_response, err_code
+        
+        # Get question from database
+        question = db.questions.find_one({'_id': ObjectId(question_id)})
+        if not question:
+            return jsonify({'error': 'Question not found'}), 404
+        
+        if question.get('type') != 'sql':
+            return jsonify({'error': 'Question is not a SQL question'}), 400
+        
+        correct_sql = question.get('correct_sql', '')
+        if not correct_sql:
+            return jsonify({'error': 'No correct SQL found for this question'}), 400
+        
+        engine = question.get('sql_engine', 'postgres')
+        
+        # Get explanation from SQLAI
+        explanation_result, error = explain_sql_with_sqlai(correct_sql, engine)
+        if error:
+            return jsonify({'error': f'Failed to get explanation: {error}'}), 500
+        
+        return jsonify({
+            'question_id': question_id,
+            'sql_query': correct_sql,
+            'explanation': explanation_result,
+            'engine': engine
+        }), 200
+        
+    except Exception as e:
+        print(f"Explain SQL question error: {e}")
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/assessments', methods=['POST'])
 def create_assessment():
     try:
@@ -501,6 +608,93 @@ def execute_sql_query(query, expected_output=None):
     except Exception as e:
         return None, str(e)
 
+def generate_sql_question_with_sqlai(prompt, engine="postgres", difficulty="intermediate"):
+    """Generate SQL question using SQLAI.ai API"""
+    if not SQLAI_API_KEY:
+        return None, "SQLAI API key not configured. Add SQLAI_API_KEY to .env"
+    
+    try:
+        response = requests.post(
+            f"{SQLAI_API_URL}/generate",
+            headers={
+                "Authorization": f"Bearer {SQLAI_API_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "prompt": prompt,
+                "engine": engine,
+                "mode": "textToSQL",
+                "difficulty": difficulty
+            },
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result, None
+        else:
+            return None, f"SQLAI API failed: {response.status_code} - {response.text}"
+    except Exception as e:
+        return None, str(e)
+
+def generate_sql_solution_with_sqlai(question_text, engine="postgres"):
+    """Generate correct SQL solution using SQLAI.ai API"""
+    if not SQLAI_API_KEY:
+        return None, "SQLAI API key not configured. Add SQLAI_API_KEY to .env"
+    
+    try:
+        prompt = f"Write the correct {engine} SQL query to solve this problem: {question_text}"
+        
+        response = requests.post(
+            f"{SQLAI_API_URL}/generate",
+            headers={
+                "Authorization": f"Bearer {SQLAI_API_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "prompt": prompt,
+                "engine": engine,
+                "mode": "textToSQL"
+            },
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result, None
+        else:
+            return None, f"SQLAI API failed: {response.status_code} - {response.text}"
+    except Exception as e:
+        return None, str(e)
+
+def explain_sql_with_sqlai(sql_query, engine="postgres"):
+    """Get SQL explanation using SQLAI.ai API"""
+    if not SQLAI_API_KEY:
+        return None, "SQLAI API key not configured. Add SQLAI_API_KEY to .env"
+    
+    try:
+        response = requests.post(
+            f"{SQLAI_API_URL}/explain",
+            headers={
+                "Authorization": f"Bearer {SQLAI_API_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "query": sql_query,
+                "engine": engine,
+                "mode": "explainSQL"
+            },
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result, None
+        else:
+            return None, f"SQLAI API failed: {response.status_code} - {response.text}"
+    except Exception as e:
+        return None, str(e)
+
 def execute_ds_code(code, dataset_url=None):
     """Execute Data Science code via external DS execution service"""
     if not DS_EXECUTION_API_URL:
@@ -579,13 +773,55 @@ def evaluate_answer(question_type, answer, question_data=None):
         # Execute SQL via external service if configured
         if SQL_EXECUTION_API_URL:
             query = answer.get('query', '')
-            expected_output = question_data.get('expected_output') if question_data else None
-            output, error = execute_sql_query(query, expected_output)
-            if error:
-                return 'Runtime Error', 0
-            if output:
-                return 'Accepted', question_data.get('points', 100) if question_data else 100
-            return 'Wrong Answer', 0
+            
+            # For SQLAI-generated questions, execute both candidate query and correct query, then compare
+            if question_data and question_data.get('sqlai_generated'):
+                correct_sql = question_data.get('correct_sql', '')
+                if correct_sql:
+                    # Execute candidate's query
+                    candidate_output, candidate_error = execute_sql_query(query)
+                    if candidate_error:
+                        return 'Runtime Error', 0
+                    
+                    # Execute correct query
+                    correct_output, correct_error = execute_sql_query(correct_sql)
+                    if correct_error:
+                        print(f"Correct SQL execution error: {correct_error}")
+                        # Still evaluate candidate's query if correct query fails
+                        return 'Accepted', question_data.get('points', 100) if candidate_output else 0
+                    
+                    # Compare outputs (normalize for comparison)
+                    if candidate_output and correct_output:
+                        # Simple comparison: same number of rows and basic structure
+                        candidate_rows = len(candidate_output) if isinstance(candidate_output, list) else 0
+                        correct_rows = len(correct_output) if isinstance(correct_output, list) else 0
+                        
+                        if candidate_rows == correct_rows and candidate_rows > 0:
+                            return 'Accepted', question_data.get('points', 100)
+                        else:
+                            return 'Wrong Answer', 0
+                    elif candidate_output:
+                        return 'Accepted', question_data.get('points', 100)
+                    else:
+                        return 'Wrong Answer', 0
+                else:
+                    # Fallback to old method if no correct_sql
+                    expected_output = question_data.get('expected_output') if question_data else None
+                    output, error = execute_sql_query(query, expected_output)
+                    if error:
+                        return 'Runtime Error', 0
+                    if output:
+                        return 'Accepted', question_data.get('points', 100) if question_data else 100
+                    return 'Wrong Answer', 0
+            else:
+                # For manually created SQL questions
+                expected_output = question_data.get('expected_output') if question_data else None
+                output, error = execute_sql_query(query, expected_output)
+                if error:
+                    return 'Runtime Error', 0
+                if output:
+                    return 'Accepted', question_data.get('points', 100) if question_data else 100
+                return 'Wrong Answer', 0
         return 'Submitted', 0
     
     elif question_type == 'data_science':

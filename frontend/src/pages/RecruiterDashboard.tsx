@@ -21,6 +21,7 @@ import {
   uploadDataset,
   deleteDataset,
   compareCandidates,
+  generateSQLQuestion,
   User, 
   Problem,
   Question,
@@ -28,6 +29,7 @@ import {
   Assessment,
   Dataset,
   CandidateComparison
+
 } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
@@ -110,6 +112,13 @@ export default function RecruiterDashboard() {
     text: '',
     is_correct: false
   });
+
+  // SQLAI states
+  const [isSQLAIOpen, setIsSQLAIOpen] = useState(false);
+  const [sqlaiPrompt, setSqlaiPrompt] = useState('');
+  const [sqlaiEngine, setSqlaiEngine] = useState<'postgres' | 'mysql' | 'bigquery' | 'snowflake'>('postgres');
+  const [sqlaiDifficulty, setSqlaiDifficulty] = useState<'easy' | 'intermediate' | 'hard'>('intermediate');
+  const [generatingSQL, setGeneratingSQL] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem("user");
@@ -250,6 +259,38 @@ export default function RecruiterDashboard() {
         dataset_url: ''
       });
       loadData(user.id);
+    }
+  };
+
+  const handleGenerateSQLQuestion = async () => {
+    if (!user || !sqlaiPrompt.trim()) {
+      toast({ title: "Error", description: "Please provide a prompt for SQL generation", variant: "destructive" });
+      return;
+    }
+
+    setGeneratingSQL(true);
+    try {
+      const result = await generateSQLQuestion({
+        prompt: sqlaiPrompt,
+        engine: sqlaiEngine,
+        difficulty: sqlaiDifficulty,
+        category: 'SQL Interview',
+        points: 100,
+        created_by: user.id
+      });
+
+      if (result.error) {
+        toast({ title: "Error", description: result.error, variant: "destructive" });
+      } else {
+        toast({ title: "Success", description: "SQL question generated successfully!" });
+        setIsSQLAIOpen(false);
+        setSqlaiPrompt('');
+        loadData(user.id);
+      }
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to generate SQL question", variant: "destructive" });
+    } finally {
+      setGeneratingSQL(false);
     }
   };
 
@@ -493,13 +534,75 @@ export default function RecruiterDashboard() {
               )}
               
               {activeTab === "questions" && (
-                <Dialog open={isCreateQuestionOpen} onOpenChange={setIsCreateQuestionOpen}>
-                  <DialogTrigger asChild>
-                    <Button variant="outline" data-testid="button-create-question">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Create Question
-                    </Button>
-                  </DialogTrigger>
+                <>
+                  <Dialog open={isSQLAIOpen} onOpenChange={setIsSQLAIOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" data-testid="button-generate-sql">
+                        <Brain className="w-4 h-4 mr-2" />
+                        Generate SQL with AI
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl">
+                      <DialogHeader>
+                        <DialogTitle>Generate SQL Question with AI</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="space-y-2">
+                          <Label>Prompt *</Label>
+                          <textarea
+                            className="w-full px-3 py-2 rounded-md border bg-background min-h-24"
+                            placeholder="Describe the SQL question you want to generate...&#10;&#10;Example: Create an intermediate SQL interview question involving JOINs and GROUP BY"
+                            value={sqlaiPrompt}
+                            onChange={(e) => setSqlaiPrompt(e.target.value)}
+                          />
+                        </div>
+                        
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>SQL Engine</Label>
+                            <select
+                              className="w-full px-3 py-2 rounded-md border bg-background"
+                              value={sqlaiEngine}
+                              onChange={(e) => setSqlaiEngine(e.target.value as any)}
+                            >
+                              <option value="postgres">PostgreSQL</option>
+                              <option value="mysql">MySQL</option>
+                              <option value="bigquery">BigQuery</option>
+                              <option value="snowflake">Snowflake</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Difficulty</Label>
+                            <select
+                              className="w-full px-3 py-2 rounded-md border bg-background"
+                              value={sqlaiDifficulty}
+                              onChange={(e) => setSqlaiDifficulty(e.target.value as any)}
+                            >
+                              <option value="easy">Easy</option>
+                              <option value="intermediate">Intermediate</option>
+                              <option value="hard">Hard</option>
+                            </select>
+                          </div>
+                        </div>
+                        
+                        <Button 
+                          className="w-full" 
+                          onClick={handleGenerateSQLQuestion}
+                          disabled={generatingSQL || !sqlaiPrompt.trim()}
+                        >
+                          {generatingSQL ? "Generating..." : "Generate SQL Question"}
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                  
+                  <Dialog open={isCreateQuestionOpen} onOpenChange={setIsCreateQuestionOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" data-testid="button-create-question">
+                        <Plus className="w-4 h-4 mr-2" />
+                        Create Question
+                      </Button>
+                    </DialogTrigger>
                   <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Create New Question</DialogTitle>
@@ -694,6 +797,7 @@ export default function RecruiterDashboard() {
                     </div>
                   </DialogContent>
                 </Dialog>
+                </>
               )}
 
               {activeTab === "datasets" && (

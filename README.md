@@ -116,6 +116,8 @@ Frontend runs on: http://localhost:5173
 |----------|---------|-------------|
 | BACKEND_PORT | 8000 | Port for the backend server |
 | LEETCODE_API_URL | https://alfa-leetcode-api.onrender.com | LeetCode API endpoint |
+| SQLAI_API_KEY | - | SQLAI.ai API key for SQL question generation |
+| SQLAI_API_URL | https://api.sqlai.ai | SQLAI.ai API endpoint |
 
 ### Frontend (.env)
 | Variable | Default | Description |
@@ -134,6 +136,50 @@ Frontend runs on: http://localhost:5173
 | /api/user/:username | GET | User profile |
 | /api/run | POST | Run code |
 | /api/execute | POST | Execute and check code |
+| /api/questions/generate-sql | POST | Generate SQL question with SQLAI.ai |
+| /api/questions/:id/explain-sql | POST | Get SQL explanation for question |
+
+## SQLAI.ai Integration
+
+SkillDuel now supports AI-generated SQL interview questions using SQLAI.ai.
+
+### Features
+- **Dynamic Question Generation**: Create SQL questions with custom prompts
+- **Multiple SQL Engines**: Support for PostgreSQL, MySQL, BigQuery, Snowflake
+- **Automatic Solution Generation**: AI generates correct SQL solutions
+- **Secure Evaluation**: Backend-only API access prevents cheating
+- **SQL Explanations**: Step-by-step explanations for solutions
+
+### Setup
+1. Get your SQLAI.ai API key from [sqlai.ai](https://sqlai.ai)
+2. Add to `backend/.env`:
+```env
+SQLAI_API_KEY=your-api-key-here
+```
+
+### Usage Examples
+
+**Generate SQL Question:**
+```bash
+curl -X POST http://localhost:5000/api/questions/generate-sql \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Create an intermediate SQL interview question involving JOINs and GROUP BY",
+    "engine": "postgres",
+    "difficulty": "intermediate"
+  }'
+```
+
+**Get SQL Explanation:**
+```bash
+curl -X POST http://localhost:5000/api/questions/{question_id}/explain-sql
+```
+
+### Testing
+Run the test script to verify integration:
+```bash
+python test_sqlai.py
+```
 
 ## Building for Production
 
